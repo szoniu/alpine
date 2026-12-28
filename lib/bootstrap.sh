@@ -7,6 +7,44 @@ source "${LIB_DIR}/protection.sh"
 # Alpine release branch (v3.23 for stable, edge for latest)
 : "${ALPINE_BRANCH:=v3.23}"
 
+# _bootstrap_stash — Take what the disks phase has put on the target out of the way
+#
+# The target has to be empty for the bootstrap, and by then it holds the checkpoints,
+# the config for --resume and the log. Deleted along with the rest, the log took the
+# installer down: its directory was gone, and the next message could not be written.
+_bootstrap_stash() {
+    local stash
+    stash=$(mktemp -d "${TMPDIR:-/tmp}/alpine-stash.XXXXXX") || die "Cannot create a temporary directory"
+    if [[ "${CHECKPOINT_DIR}" == "${MOUNTPOINT}"/* ]]; then
+        mkdir -p "${stash}/checkpoints"
+        cp -a "${CHECKPOINT_DIR}/." "${stash}/checkpoints/" 2>/dev/null || true
+        CHECKPOINT_DIR="${stash}/checkpoints"
+        export CHECKPOINT_DIR
+    fi
+    local var
+    for var in LOG_FILE SKIPPED_LOG; do
+        [[ "${!var:-}" == "${MOUNTPOINT}"/* ]] || continue
+        cat "${!var}" > "${stash}/${var}" 2>/dev/null || true
+        printf -v "${var}" '%s' "${stash}/${var}"
+        export "${var?}"
+    done
+}
+
+# _bootstrap_unstash — Put it back, and mount what the cleanup has unmounted
+#
+# The other subvolumes of a btrfs too: without them /home was written into @, where
+# the empty @home hides it from the first boot on.
+_bootstrap_unstash() {
+    mount_filesystems
+    if [[ -s "${SKIPPED_LOG:-}" && "${SKIPPED_LOG}" != "${MOUNTPOINT}"/* ]]; then
+        mkdir -p "${MOUNTPOINT}/var/log"
+        cat "${SKIPPED_LOG}" >> "${MOUNTPOINT}/var/log/alpine-installer-skipped.log" || true
+    fi
+    log_relocate_to_target
+    checkpoint_migrate_to_target
+    _save_config_to_target
+}
+
 # bootstrap_install — Install base Alpine Linux system using apk --root
 bootstrap_install() {
     einfo "Installing Alpine Linux base system..."
@@ -19,12 +57,13 @@ bootstrap_install() {
     # If retrying after a failed attempt, clean up
     if [[ -d "${MOUNTPOINT}" ]] && [[ -n "$(ls -A "${MOUNTPOINT}" 2>/dev/null)" ]]; then
         ewarn "Target directory ${MOUNTPOINT} is not empty — cleaning up"
+        _bootstrap_stash
 
         # Unmount ALL nested mounts (including ESP)
         local -a nested_mounts
         readarray -t nested_mounts < <(awk -v mp="${MOUNTPOINT}" \
             '$2 ~ "^"mp"/" {print $2}' \
-            /proc/mounts 2>/dev/null | sort -r)
+            "${PROC_MOUNTS:-/proc/mounts}" 2>/dev/null | sort -r)
         local m
         for m in "${nested_mounts[@]}"; do
             [[ -z "${m}" ]] && continue
@@ -58,14 +97,7 @@ REPOEOF
             --repositories-file="${MOUNTPOINT}/etc/apk/repositories" \
             alpine-base
 
-    # Re-mount ESP if it was unmounted during cleanup
-    if [[ -n "${ESP_PARTITION:-}" ]]; then
-        local esp_path="${MOUNTPOINT}/boot/efi"
-        mkdir -p "${esp_path}"
-        if ! mountpoint -q "${esp_path}" 2>/dev/null; then
-            mount "${ESP_PARTITION}" "${esp_path}" 2>/dev/null || true
-        fi
-    fi
+    _bootstrap_unstash
 
     einfo "Base system installed to ${MOUNTPOINT}"
 }
