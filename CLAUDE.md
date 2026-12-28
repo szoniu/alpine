@@ -214,6 +214,8 @@ ALPINE_MIRROR
 - **gum dzieli `--selected` po przecinkach** — w opisach poprzedza je `\,`.
 - **`BTRFS_SUBVOLUMES`: brak zmiennej = układ domyślny (uzupełnia `config_load`), jawnie pusta = bez subwolumenów.** `mount_filesystems` rozpoznaje istniejące `@` i zapisuje je jako `@:/`. O położenie roota pytaj tylko `btrfs_root_on_subvolume()` (`lib/utils.sh`). Chroot dostaje wynik `config_save`, nie kopię `CONFIG_FILE` sprzed partycjonowania.
 - **Czekanie na węzły jest w pętli `disk_execute_plan`, zaraz po `sfdisk`**, nie po niej: `mkfs` to następna pozycja tej samej listy. `/dev/mapper/*` jest pomijane, bo kontener otwiera się później; czekana jest `LUKS_PARTITION`.
+- **Dual-boot: numeru nowej partycji nigdy nie wyliczaj.** `sfdisk --append` bierze pierwszy wolny, więc przy partycjach 1, 2, 4 tworzy 3, a „liczba + 1” i „ostatnia z listy” wskazują 4, czyli cudze dane. `_disk_resolve_appended_root` porównuje listę partycji sprzed i po podziale i przerywa, gdy nowa nie jest dokładnie jedna; LUKS i `mkfs` trafiają do planu dopiero potem. Pilnuje tego `tests/test_dualboot_partition.sh` (prawdziwy `sfdisk` na obrazie w pliku).
+- **Dual-boot w `screen_disk_select` zaczyna od `unset` partycji roota i zmniejszania:** partycja, której skasowania użytkownik nie potwierdził słowem `ERASE`, zostawała w `ROOT_PARTITION` i po wyborze „new” była formatowana.
 
 Testy: `bash tests/run_all.sh`; te zasady pilnuje `tests/test_preset_wizard.sh`.
 
