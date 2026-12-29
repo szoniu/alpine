@@ -11,10 +11,32 @@ bootloader_install() {
 }
 
 # _install_grub — Install GRUB for x86_64 EFI
+# _ensure_efi_entry — An entry of the firmware that points to THIS partition
+#
+# Alpine's grub-install looks at the path only: with an entry left by an earlier
+# installation it says "already registered" and adds nothing. That one names a
+# partition which is gone, and the new system did not start. Entries of others stay:
+# there may be a second Alpine on another disk.
+_ensure_efi_entry() {
+    if [[ "${DRY_RUN:-0}" == "1" ]]; then return 0; fi
+    local ESP_PARTITION="${ESP_PARTITION:-}"
+    local loader='\EFI\alpine\grubx64.efi' partuuid number entries
+    partuuid=$(blkid -s PARTUUID -o value "${ESP_PARTITION}" 2>/dev/null) || partuuid=""
+    number=$(cat "${SYSFS:-/sys}/class/block/$(basename "$(readlink -f "${ESP_PARTITION}")")/partition" 2>/dev/null) || number=""
+    entries=$(chroot_exec "efibootmgr -v" 2>/dev/null) || entries=""
+    if [[ -z "${partuuid}" || -z "${number}" || -z "${entries}" ]]; then
+        ewarn "Cannot check the UEFI boot entry. If the system does not start, add ${loader} in the firmware setup."
+        return 0
+    fi
+    if grep -iF "${partuuid}" <<< "${entries}" | grep -iF "${loader}" >/dev/null; then return 0; fi
+    try "Adding the UEFI boot entry" \
+        chroot_exec "efibootmgr -q -c -d '$(whole_disk_of "${ESP_PARTITION}")' -p ${number} -L alpine -l '${loader}'"
+}
+
 _install_grub() {
     einfo "Installing GRUB bootloader..."
 
-    apk_install "Installing GRUB" grub grub-efi
+    apk_install "Installing GRUB" grub grub-efi efibootmgr
 
     # Ensure ESP is mounted
     local efi_dir="/boot/efi"
@@ -25,7 +47,11 @@ _install_grub() {
     fi
 
     # Build kernel cmdline (GRUB_CMDLINE_LINUX_DEFAULT)
-    local default_params="quiet"
+    #
+    # Alpine's initramfs loads only what "modules" names, and its mount has to be told
+    # the type: without the two a btrfs or xfs root is not found.
+    local fs="${FILESYSTEM:-ext4}"
+    local default_params="quiet modules=sd-mod,usb-storage,nvme,${fs} rootfstype=${fs}"
 
     # UMPC portrait-panel quirk: fbcon for early console + panel_orientation
     # for KMS-aware compositors (KWin, Mutter). Without this the first boot
@@ -50,10 +76,15 @@ GRUBEOF"
     chroot_exec "sed -i 's|__DEFAULT_PARAMS__|${default_params}|' /etc/default/grub"
 
     if [[ "${LUKS_ENABLED:-no}" == "yes" ]]; then
+        # cryptroot= is what makes the initramfs ask for the passphrase; it does not
+        # read /etc/crypttab
+        local luks_uuid
+        luks_uuid=$(get_uuid "${LUKS_PARTITION:-}") || luks_uuid=""
+        [[ -n "${luks_uuid}" ]] || die "No UUID on the encrypted partition ${LUKS_PARTITION:-?} — the system could not be started"
         chroot_exec "cat >> /etc/default/grub << 'GRUBEOF'
 
 # LUKS encryption support
-GRUB_CMDLINE_LINUX=\"root=/dev/mapper/cryptroot\"
+GRUB_CMDLINE_LINUX=\"cryptroot=UUID=${luks_uuid} cryptdm=cryptroot root=/dev/mapper/cryptroot\"
 GRUB_ENABLE_CRYPTODISK=y
 GRUBEOF"
     fi
@@ -66,11 +97,12 @@ GRUBEOF"
     # Install GRUB to ESP with unique bootloader-id
     try "Installing GRUB to ${efi_dir}" \
         chroot_exec "grub-install --target=x86_64-efi --efi-directory=${efi_dir} --bootloader-id=alpine"
+    _ensure_efi_entry
 
     # Regenerate initramfs with LUKS support if needed
     if [[ "${LUKS_ENABLED:-no}" == "yes" ]]; then
         try "Regenerating initramfs with LUKS support" \
-            chroot_exec "mkinitfs"
+            generate_initramfs
     fi
 
     # Generate GRUB config (Alpine uses grub-mkconfig, not update-grub)

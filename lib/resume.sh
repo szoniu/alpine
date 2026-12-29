@@ -309,6 +309,11 @@ try_resume_from_disk() {
             RESUME_PROBLEM="${tool} is not installed on this live system, so the disks cannot be examined. Install it and run --resume again."
             return 3
         fi
+        # The one of busybox does not know the options: an empty list, and no error
+        if [[ "$("${tool}" --version 2>&1 || true)" == *[Bb]usy[Bb]ox* ]]; then
+            RESUME_PROBLEM="${tool} on this live system is the one of busybox, so the disks cannot be examined. Set up the network and the repositories (setup-interfaces, setup-apkrepos), run 'apk add lsblk blkid' and then --resume again."
+            return 3
+        fi
     done
 
     einfo "Scanning partitions for previous installation data..."

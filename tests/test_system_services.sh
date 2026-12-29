@@ -23,12 +23,12 @@ rec_has "removes conflicting mdev"       'CHROOT: rc-update del mdev sysinit'
 rec_not "does NOT enable mdev"           'CHROOT: rc-update add mdev sysinit'
 
 echo ""
-echo "=== Test: _setup_device_manager (headless → mdev) ==="
+echo "=== Test: _setup_device_manager (headless: NetworkManager needs udev too) ==="
 rec_reset
 DESKTOP_ENV="none" _setup_device_manager
-rec_has "enables mdev (headless)"        'CHROOT: rc-update add mdev sysinit'
-rec_not "does NOT install eudev"         'APK: eudev'
-rec_not "does NOT enable udev"           'CHROOT: rc-update add udev sysinit'
+rec_has "installs eudev"                 'APK: eudev'
+rec_has "enables udev"                   'CHROOT: rc-update add udev sysinit'
+rec_not "does NOT enable mdev"           'CHROOT: rc-update add mdev sysinit'
 
 echo ""
 echo "=== Test: system_finalize core runlevels (swap partition) ==="

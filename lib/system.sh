@@ -8,16 +8,17 @@ source "${LIB_DIR}/protection.sh"
 system_set_timezone() {
     local tz="${TIMEZONE:-UTC}"
 
-    # Validate timezone
-    if [[ ! -f "/usr/share/zoneinfo/${tz}" ]]; then
+    # Install tzdata (not in alpine-base by default)
+    apk_install "Installing timezone data" tzdata
+
+    # Looked up on the target: the live ISO has no tzdata, and every timezone was
+    # "invalid" there
+    if [[ ! -f "${MOUNTPOINT}/usr/share/zoneinfo/${tz}" ]]; then
         ewarn "Invalid timezone '${tz}', falling back to UTC"
         tz="UTC"
     fi
 
     einfo "Setting timezone: ${tz}"
-
-    # Install tzdata (not in alpine-base by default)
-    apk_install "Installing timezone data" tzdata
 
     try "Setting timezone" \
         chroot_exec "ln -sf /usr/share/zoneinfo/${tz} /etc/localtime"
@@ -99,18 +100,20 @@ system_set_keymap() {
     # Install kbd for loadkeys
     apk_install_if_available kbd-bkeymaps
 
-    # Alpine uses /etc/conf.d/loadkmap for console keymap
-    chroot_exec "mkdir -p /etc/conf.d"
+    # The wizard's "uk" is gb there, and in XKB below as well
+    local map="${keymap}" xkb
+    if [[ "${map}" == "uk" ]]; then map="gb"; fi
+    xkb="${map}"    # a layout the console has no file for can still exist there
 
-    # Set keymap for OpenRC loadkmap service
-    if chroot_exec "test -d /usr/share/bkeymaps/${keymap}" 2>/dev/null; then
-        chroot_exec "cat > /etc/conf.d/loadkmap << 'KBEOF'
-KEYMAP=${keymap}/${keymap}.bmap.gz
-KBEOF"
-    else
-        chroot_exec "cat > /etc/conf.d/loadkmap << 'KBEOF'
-KEYMAP=us/us.bmap.gz
-KBEOF"
+    # loadkmap wants a whole path; /etc/keymap is where setup-keymap puts the file
+    if [[ "${DRY_RUN:-0}" != "1" ]]; then
+        if [[ ! -f "${MOUNTPOINT}/usr/share/bkeymaps/${map}/${map}.bmap.gz" ]]; then
+            ewarn "No console keymap '${map}', using us"
+            map="us"
+        fi
+        mkdir -p "${MOUNTPOINT}/etc/keymap" "${MOUNTPOINT}/etc/conf.d"
+        cp "${MOUNTPOINT}/usr/share/bkeymaps/${map}/${map}.bmap.gz" "${MOUNTPOINT}/etc/keymap/" || true
+        echo "KEYMAP=/etc/keymap/${map}.bmap.gz" > "${MOUNTPOINT}/etc/conf.d/loadkmap"
     fi
 
     # Enable loadkmap service
@@ -122,7 +125,7 @@ KBEOF"
 Section \"InputClass\"
     Identifier \"keyboard-all\"
     MatchIsKeyboard \"on\"
-    Option \"XkbLayout\" \"${keymap}\"
+    Option \"XkbLayout\" \"${xkb}\"
     Option \"XkbModel\" \"pc105\"
 EndSection
 XKBEOF"
@@ -245,6 +248,31 @@ _generate_fstab_manual() {
 
 # --- Kernel ---
 
+# kernel_flavor — The package linux-<this>, also the end of the names of its files
+#
+# The newest kernel is linux-stable since v3.23; v3.22 and older have linux-edge.
+kernel_flavor() {
+    if [[ "${KERNEL_TYPE:-lts}" != "edge" ]]; then echo "lts"; return 0; fi
+    # The release that is being installed: --resume may run from a newer live system
+    local branch
+    branch=$(sed -n 's#^[^\#]*/\(v[0-9.]*\|latest-stable\|edge\)/main.*#\1#p' "${MOUNTPOINT}/etc/apk/repositories" 2>/dev/null | head -1) || branch=""
+    case "${branch:-${ALPINE_BRANCH:-}}" in
+        v3.[0-9]|v3.1[0-9]|v3.2[0-2]) echo "edge" ;;
+        *)                            echo "stable" ;;
+    esac
+}
+
+# generate_initramfs — For the installed kernel
+#
+# mkinitfs alone takes the running kernel, which is the one of the live system. The
+# filename has to match what the bootloader expects.
+generate_initramfs() {
+    local flavor
+    flavor=$(kernel_flavor)
+    chroot_exec "kver=\$(basename /lib/modules/*-${flavor} 2>/dev/null); \
+        mkinitfs -o /boot/initramfs-${flavor} \${kver:-\$(uname -r)}"
+}
+
 kernel_install() {
     local kernel_type="${KERNEL_TYPE:-lts}"
     einfo "Installing kernel: linux-${kernel_type}"
@@ -254,7 +282,8 @@ kernel_install() {
             apk_install "Installing LTS kernel" linux-lts
             ;;
         edge)
-            apk_install "Installing edge kernel" linux-edge
+            enable_community_repo
+            apk_install "Installing the newest kernel" "linux-$(kernel_flavor)"
             ;;
         *)
             ewarn "Unknown kernel type '${kernel_type}', defaulting to linux-lts"
@@ -294,13 +323,9 @@ kernel_install() {
     chroot_exec "mkdir -p /etc/mkinitfs"
     chroot_exec "echo 'features=\"${features}\"' > /etc/mkinitfs/mkinitfs.conf"
 
-    # Regenerate the initramfs for the exact installed kernel flavor so the
-    # filename (initramfs-${kernel_type}) matches what the bootloader expects.
     # The linux-* apk trigger already created one with the default config;
     # this rebuilds it with the features above.
-    try "Generating initramfs" \
-        chroot_exec "kver=\$(basename /lib/modules/*-${kernel_type} 2>/dev/null); \
-            mkinitfs -o /boot/initramfs-${kernel_type} \${kver:-\$(uname -r)}"
+    try "Generating initramfs" generate_initramfs
 
     einfo "Kernel installed"
 }
@@ -322,7 +347,7 @@ install_networking() {
     # laptops have no connectivity on first boot.
     apk_install "Installing NetworkManager" \
         networkmanager networkmanager-openrc networkmanager-wifi \
-        networkmanager-tui wpa_supplicant
+        networkmanager-cli networkmanager-tui wpa_supplicant
 
     # Enable NetworkManager via OpenRC
     try "Enabling NetworkManager" \
@@ -389,8 +414,17 @@ system_create_users() {
             user_shell="/bin/bash"
         fi
 
-        try "Creating user ${USERNAME}" \
-            chroot_exec "useradd -m -G ${groups} -s ${user_shell} ${USERNAME}"
+        # After a power cut in this phase the account is there, perhaps half-made. One of
+        # the system (games, nobody) is not ours: useradd refuses it, and says so.
+        local uid home="/home/${USERNAME}"
+        uid=$(chroot_exec "id -u ${USERNAME}" 2>/dev/null) || uid=""
+        if [[ "${uid}" =~ ^[0-9]+$ && ${uid} -ge 1000 && ${uid} -lt 60000 ]]; then
+            try "Completing user ${USERNAME}" \
+                chroot_exec "usermod -s ${user_shell} -aG ${groups} ${USERNAME} && mkdir -p ${home} && { [ ! -d /etc/skel ] || [ -n \"\$(ls -A ${home})\" ] || cp -a /etc/skel/. ${home}/; } && chown -R ${USERNAME}:\$(id -g ${USERNAME}) ${home} && chmod 700 ${home}"
+        else
+            try "Creating user ${USERNAME}" \
+                chroot_exec "useradd -m -G ${groups} -s ${user_shell} ${USERNAME}"
+        fi
 
         if [[ -n "${USER_PASSWORD_HASH:-}" ]]; then
             echo "${USERNAME}:${USER_PASSWORD_HASH}" > "${MOUNTPOINT}/tmp/.pw_hash_$$"
@@ -421,25 +455,23 @@ system_create_users() {
 
 # --- Device manager ---
 
-# _setup_device_manager — eudev (udev) for desktops, mdev for headless.
-# Running both mdev and eudev simultaneously corrupts device nodes, so the
-# manager is selected exclusively. Desktops (libinput, DRM/KMS, GPU) need udev.
+# _setup_device_manager — eudev (udev), also without a desktop
+#
+# Desktops need it (libinput, DRM/KMS, GPU), and so does NetworkManager, which is
+# always installed: with mdev it saw the network card and waited for udev for ever,
+# so a system without a desktop had no network. Running mdev alongside corrupts
+# device nodes.
 _setup_device_manager() {
-    if [[ "${DESKTOP_ENV:-none}" != "none" ]]; then
-        einfo "Configuring eudev device manager (desktop)..."
-        apk_install "Installing eudev" eudev
+    einfo "Configuring eudev device manager..."
+    apk_install "Installing eudev" eudev udev-init-scripts-openrc
 
-        # eudev OpenRC scripts: udev/udev-trigger/udev-settle in sysinit,
-        # udev-postmount in default. mdev must NOT be enabled alongside.
-        chroot_exec "rc-update del mdev sysinit" 2>/dev/null || true
-        chroot_exec "rc-update add udev sysinit" 2>/dev/null || true
-        chroot_exec "rc-update add udev-trigger sysinit" 2>/dev/null || true
-        chroot_exec "rc-update add udev-settle sysinit" 2>/dev/null || true
-        chroot_exec "rc-update add udev-postmount default" 2>/dev/null || true
-    else
-        einfo "Configuring mdev device manager (headless)..."
-        chroot_exec "rc-update add mdev sysinit" 2>/dev/null || true
-    fi
+    # eudev OpenRC scripts: udev/udev-trigger/udev-settle in sysinit,
+    # udev-postmount in default.
+    chroot_exec "rc-update del mdev sysinit" 2>/dev/null || true
+    chroot_exec "rc-update add udev sysinit" 2>/dev/null || true
+    chroot_exec "rc-update add udev-trigger sysinit" 2>/dev/null || true
+    chroot_exec "rc-update add udev-settle sysinit" 2>/dev/null || true
+    chroot_exec "rc-update add udev-postmount default" 2>/dev/null || true
 }
 
 # --- Finalization ---
@@ -523,9 +555,8 @@ system_finalize() {
         rm -rf "${_gum_tmp}"
     fi
 
-    # Clean up installer artifacts from target disk
-    rm -rf "${MOUNTPOINT}${CHECKPOINT_DIR_SUFFIX}" 2>/dev/null || true
-    rm -f "${MOUNTPOINT}${CONFIG_ON_TARGET}" 2>/dev/null || true
+    # Checkpoints and the config stay for now: without them a crash here would leave a
+    # finished system that the next run formats. See _execute_phase.
 
     einfo "System finalization complete"
 }

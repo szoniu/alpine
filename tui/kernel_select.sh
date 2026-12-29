@@ -13,7 +13,7 @@ screen_kernel_select() {
     local choice
     choice=$(dialog_radiolist "Kernel Selection" \
         "lts"  "linux-lts — Long Term Support (recommended)" "${on_lts}" \
-        "edge" "linux-edge — Latest kernel (newest hardware support)" "${on_edge}") \
+        "edge" "linux-stable — Latest kernel (newest hardware support)" "${on_edge}") \
         || return "${TUI_BACK}"
 
     if [[ -z "${choice}" ]]; then

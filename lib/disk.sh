@@ -586,6 +586,23 @@ _reread_partition_table() {
     else
         blockdev --rereadpt "${TARGET_DISK}" 2>/dev/null || true
     fi
+    _settle_mdev
+}
+
+# _settle_mdev — On the Alpine ISO the kernel starts one mdev per event, all at once
+#
+# sfdisk and partprobe read the table one after the other: add, remove, add. With no
+# order between them the remove came last, every time, and the partitions had no
+# nodes in /dev although the kernel knew them. So: let them finish, then create what
+# is missing. With udev there is nothing to do here, it keeps the order.
+_settle_mdev() {
+    if command -v udevadm &>/dev/null || ! command -v mdev &>/dev/null; then return 0; fi
+    local _i
+    for _i in {1..20}; do
+        sleep 0.3    # first, because the kernel may only be starting them
+        pgrep -x mdev >/dev/null || break
+    done
+    mdev -s || true
 }
 
 # _disk_list_partitions — partitions in the table on disk $1, one node per line
@@ -892,7 +909,8 @@ mount_filesystems() {
 
     # Activate swap if partition
     if [[ "${SWAP_TYPE:-}" == "partition" && -n "${SWAP_PARTITION:-}" ]]; then
-        if swapon --show=NAME --noheadings 2>/dev/null | grep -qxF "${SWAP_PARTITION}"; then
+        # /proc/swaps, because busybox swapon has no --show
+        if awk -v dev="$(readlink -f "${SWAP_PARTITION}")" '$1 == dev { found = 1 } END { exit !found }' /proc/swaps 2>/dev/null; then
             einfo "Swap ${SWAP_PARTITION} już aktywny"
         else
             try "Activating swap" swapon "${SWAP_PARTITION}"

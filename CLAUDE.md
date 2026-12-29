@@ -84,14 +84,15 @@ hooks/                  — *.sh.example
 - `enable_community_repo()` / `enable_testing_repo()` — zarzadzanie repozytoriami
 
 #### lib/system.sh — wielofunkcyjny modul
-- `kernel_install()` — `apk add linux-lts` lub `linux-edge` + linux-firmware + microcode + `mkinitfs`
+- `kernel_install()` — `apk add linux-lts` lub `linux-stable` (wybor "edge"; do v3.22 paczka nazywa sie `linux-edge`) + linux-firmware + microcode + `mkinitfs`
 - `install_networking()` — NetworkManager + `rc-update add networkmanager default`
 - `system_create_users()` — shadow (useradd), doas (nie sudo), SSH
 - `generate_fstab()` — manualna generacja (Alpine nie ma genfstab)
-- `system_finalize()` — wlaczanie PELNEGO zestawu uslug OpenRC (apk --initdb NIE populuje runlevels): sysinit (devfs/dmesg/cgroups/hwdrivers), boot (modules/sysctl/hostname/bootmisc/hwclock/seedrng/fsck/root/localmount/swap/syslog), default (netmount/local/acpid/crond), shutdown. `_setup_device_manager` — eudev (udev/udev-trigger/udev-settle, mdev usuniety) dla desktopu, mdev dla headless
+- `system_finalize()` — wlaczanie PELNEGO zestawu uslug OpenRC (apk --initdb NIE populuje runlevels): sysinit (devfs/dmesg/cgroups/hwdrivers), boot (modules/sysctl/hostname/bootmisc/hwclock/seedrng/fsck/root/localmount/swap/syslog), default (netmount/local/acpid/crond), shutdown. `_setup_device_manager` — zawsze eudev (udev/udev-trigger/udev-settle, mdev usuniety), bo NetworkManager bez udev nie rusza karty sieciowej
 
 #### lib/bootloader.sh
-- GRUB only: `grub grub-efi` + `grub-install --target=x86_64-efi` + `grub-mkconfig -o /boot/grub/grub.cfg`
+- Linia jadra: `modules=...,<fs> rootfstype=<fs>`, a przy LUKS `cryptroot=UUID=... cryptdm=cryptroot`. Initramfs Alpine nie czyta `/etc/crypttab`; bez tego system nie wstaje
+- GRUB only: `grub grub-efi efibootmgr` + `grub-install --target=x86_64-efi` + `grub-mkconfig -o /boot/grub/grub.cfg`
 - ESP zawsze montowany w `/boot/efi`
 - Wsparcie LUKS i dual-boot (os-prober)
 
@@ -147,7 +148,7 @@ hooks/                  — *.sh.example
 - `shadow` — pelne useradd/chpasswd (busybox wersje sa ograniczone)
 - Brak init system choice — zawsze OpenRC
 - Brak CPU march flags — binarne paczki, nie kompilowane
-- `linux-lts` / `linux-edge` — dwa warianty kernela
+- `linux-lts` / `linux-stable` (do v3.22 `linux-edge`) — dwa warianty kernela
 - `/etc/apk/repositories` — konfiguracja repozytoriow (main, community, testing)
 
 ### niri support
@@ -221,6 +222,7 @@ ALPINE_MIRROR
 ### Wznowienie (`lib/resume.sh`)
 
 - **`--resume` nigdy nie partycjonuje ani nie formatuje** (`_KEEP_DISK` w `tui/progress.sh`): montuje albo kończy komunikatem. Brak punktu `disks`, nieudane montowanie i „nic nie znaleziono” to powody do zatrzymania, nie do nowej instalacji.
+- **Gotowego systemu nie wolno nadpisać po cichu.** `--install` zagląda na to, co ma skasować (`_finished_systems`, także gdy nic nie jest zamontowane: na końcu instalacji dysk jest odmontowany przed ostatnim oknem), i wymaga wpisania ERASE; z `--non-interactive` się zatrzymuje. Zamknięta partycja szyfrowana, nieaktywny LVM, root nie do zamontowania i dysk, którego nie da się obejrzeć, liczą się jako „nie da się wykluczyć”. Dual-boot w wolne miejsce pyta tylko o ukończony system. Kreator pyta o ERASE sam. Schemat ręczny niczego nie formatuje, więc nie rusza roota, na którym jest jakikolwiek plik (`_refuse_used_root`, drugi raz po zamontowaniu). Znakiem ukończonego systemu jest punkt kontrolny w /tmp: system używany od dawna mógł go już stracić. `system_finalize` nie kasuje punktów ani konfiguracji: przerwanie w tym miejscu zostawiałoby gotowy system bez śladu. Konfiguracja (hashe) znika dopiero po punkcie `finalize`.
 - **Nazwy partycji z zapisanej konfiguracji są nieaktualne po restarcie.** `rebase_on_found_partition` przelicza je od partycji, na której leżą dane. Na tym samym dysku tożsamością jest numer partycji; ESP albo swap na innym dysku tylko po UUID (fstab albo `ESP_UUID`/`SWAP_UUID`), inaczej stop. `ROOT_UUID` mówi, czyja jest konfiguracja.
 - **Punkty kontrolne w `/tmp` na dysku to jeszcze nie przerwana instalacja:** ukończony system też je ma (`finalize` = pomijany), tak samo system, z którego uruchomiono instalator. Czytane jest tylko to, co należy do roota i nie jest dowiązaniem.
 - **Konfiguracja z dysku to dane, nie kod:** `config_load` wykonuje plik jako powłokę, więc `_is_plain_config` wpuszcza tylko linie `NAZWA='wartość'`.
@@ -237,6 +239,13 @@ ALPINE_MIRROR
 - **O wszystko pyta `_gum_ask`** (`lib/dialog.sh`): na czas okna wyłącza zamianę Entera na znak nowej linii (`stty -icrnl`), bo Enter wciśnięty przed narysowaniem okna przesuwał wybór w dół (void#54). Stan terminala wraca po każdym wyjściu, przy Ctrl-C przez `restore_terminal` w pułapce wyjścia. Klawisz w głównej powłoce czyta tylko `_gum_read_key` w podpowłoce: `read -s` przerwane przez Ctrl-C przywraca stan bez echa już po tej pułapce.
 
 Testy: `bash tests/run_all.sh`; te zasady pilnuje `tests/test_preset_wizard.sh`.
+
+### Nosnik Alpine to busybox i mdev (z pelnych instalacji w maszynie wirtualnej)
+
+- `mount` z busyboksa nie zna `--types`/`--rbind` i nie laduje modulow systemow plikow: `ensure_dependencies` doinstalowuje `mount` i `umount` z util-linux, a `load_filesystem_modules` laduje moduly na starcie.
+- Po kazdym zapisie tablicy partycji `_settle_mdev`: jadro uruchamia osobny `mdev` na kazde zdarzenie, bez kolejnosci, i wezly partycji znikaly z `/dev`.
+- Wersja instalowanego systemu = wersja nosnika (`_live_branch`), nie stala w kodzie. Strefa czasowa sprawdzana w nowym systemie, bo nosnik nie ma `tzdata`.
+- Pilnuja tego `test_preflight.sh`, `test_mdev_nodes.sh`, `test_boot_and_release.sh`, `test_empty_configs.sh`, a powtórzonej fazy kont `test_users.sh`.
 
 ## Jak dodawac opcje
 

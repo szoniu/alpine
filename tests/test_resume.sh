@@ -414,6 +414,8 @@ assert_eq "another disk: old root unmounted, container closed, a new installatio
     "unmount mode=full found= open=0 checkpoints= config=plain.conf" "$(_abandon)"
 assert_eq "no lsblk on the live system: a reason, not 'nothing found'" "3 lsblk is" \
     "$( ( command() { [[ "$*" == "-v lsblk" ]] && return 1; builtin command "$@"; }; rc=0; try_resume_from_disk >/dev/null 2>&1 || rc=$?; echo "${rc} ${RESUME_PROBLEM:0:8}" ) )"
+assert_eq "lsblk of busybox knows no options: the same, not 'nothing found'" "3 1" \
+    "$( ( lsblk() { echo "BusyBox v1.37.0 multi-call binary."; return 1; }; rc=0; try_resume_from_disk >/dev/null 2>&1 || rc=$?; echo "${rc} $(grep -c busybox <<< "${RESUME_PROBLEM}")" ) )"
 _keeps() { ( RESUME_FOUND_PARTITION="$1" ROOT_PARTITION="$2" TARGET_DISK="${3:-/dev/sda}"; resuming_in_wizard && echo resumes || echo new ); }
 assert_eq "found partition kept" "resumes" "$(_keeps /dev/sda2 /dev/sda2)"
 assert_eq "the same root typed in for another disk" "new" "$(_keeps /dev/sda2 /dev/sda2 /dev/sdb)"
