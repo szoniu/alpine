@@ -31,6 +31,10 @@ ALPINE_BRANCH=v3.22 KERNEL_TYPE="edge" FILESYSTEM="ext4" LUKS_ENABLED="no" kerne
 rec_has "edge on v3.22 → linux-edge, linux-stable is not there yet" 'APK: linux-edge'
 rec_has "…its own initramfs"       'mkinitfs -o /boot/initramfs-edge'
 
+mkdir -p "${MOUNTPOINT}/etc/apk"; echo "https://dl-cdn.alpinelinux.org/alpine/v3.22/main" > "${MOUNTPOINT}/etc/apk/repositories"
+assert_eq "resumed from a newer ISO: the kernel of the release on the disk" "edge" "$(ALPINE_BRANCH=v3.23 KERNEL_TYPE=edge kernel_flavor)"
+rm -f "${MOUNTPOINT}/etc/apk/repositories"
+
 rec_reset
 KERNEL_TYPE="virt" FILESYSTEM="ext4" LUKS_ENABLED="no" kernel_install
 rec_has "unknown type falls back to linux-lts" 'APK: linux-lts'

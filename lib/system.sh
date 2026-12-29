@@ -253,7 +253,10 @@ _generate_fstab_manual() {
 # The newest kernel is linux-stable since v3.23; v3.22 and older have linux-edge.
 kernel_flavor() {
     if [[ "${KERNEL_TYPE:-lts}" != "edge" ]]; then echo "lts"; return 0; fi
-    case "${ALPINE_BRANCH:-}" in
+    # The release that is being installed: --resume may run from a newer live system
+    local branch
+    branch=$(sed -n 's#^[^\#]*/\(v[0-9.]*\|latest-stable\|edge\)/main.*#\1#p' "${MOUNTPOINT}/etc/apk/repositories" 2>/dev/null | head -1) || branch=""
+    case "${branch:-${ALPINE_BRANCH:-}}" in
         v3.[0-9]|v3.1[0-9]|v3.2[0-2]) echo "edge" ;;
         *)                            echo "stable" ;;
     esac
@@ -412,12 +415,12 @@ system_create_users() {
         fi
 
         # After a power cut in this phase the account is there, perhaps half-made. One of
-        # the system (games, guest) is not ours: useradd refuses it, and says so.
+        # the system (games, nobody) is not ours: useradd refuses it, and says so.
         local uid home="/home/${USERNAME}"
         uid=$(chroot_exec "id -u ${USERNAME}" 2>/dev/null) || uid=""
-        if [[ "${uid}" =~ ^[0-9]+$ && ${uid} -ge 1000 ]]; then
+        if [[ "${uid}" =~ ^[0-9]+$ && ${uid} -ge 1000 && ${uid} -lt 60000 ]]; then
             try "Completing user ${USERNAME}" \
-                chroot_exec "usermod -s ${user_shell} -aG ${groups} ${USERNAME} && { [ -d ${home} ] || { mkdir -m 700 ${home} && cp -a /etc/skel/. ${home}/ && chown -R ${USERNAME}:\$(id -g ${USERNAME}) ${home}; }; }"
+                chroot_exec "usermod -s ${user_shell} -aG ${groups} ${USERNAME} && mkdir -p ${home} && { [ ! -d /etc/skel ] || cp -a /etc/skel/. ${home}/; } && chown -R ${USERNAME}:\$(id -g ${USERNAME}) ${home} && chmod 700 ${home}"
         else
             try "Creating user ${USERNAME}" \
                 chroot_exec "useradd -m -G ${groups} -s ${user_shell} ${USERNAME}"
