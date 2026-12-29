@@ -14,7 +14,7 @@ bootloader_install() {
 _install_grub() {
     einfo "Installing GRUB bootloader..."
 
-    apk_install "Installing GRUB" grub grub-efi
+    apk_install "Installing GRUB" grub grub-efi efibootmgr
 
     # Ensure ESP is mounted
     local efi_dir="/boot/efi"
@@ -25,7 +25,11 @@ _install_grub() {
     fi
 
     # Build kernel cmdline (GRUB_CMDLINE_LINUX_DEFAULT)
-    local default_params="quiet"
+    #
+    # Alpine's initramfs loads only what "modules" names, and its mount has to be told
+    # the type: without the two a btrfs or xfs root is not found.
+    local fs="${FILESYSTEM:-ext4}"
+    local default_params="quiet modules=sd-mod,usb-storage,nvme,${fs} rootfstype=${fs}"
 
     # UMPC portrait-panel quirk: fbcon for early console + panel_orientation
     # for KMS-aware compositors (KWin, Mutter). Without this the first boot
@@ -50,10 +54,15 @@ GRUBEOF"
     chroot_exec "sed -i 's|__DEFAULT_PARAMS__|${default_params}|' /etc/default/grub"
 
     if [[ "${LUKS_ENABLED:-no}" == "yes" ]]; then
+        # cryptroot= is what makes the initramfs ask for the passphrase; it does not
+        # read /etc/crypttab
+        local luks_uuid
+        luks_uuid=$(get_uuid "${LUKS_PARTITION:-}") || luks_uuid=""
+        [[ -n "${luks_uuid}" ]] || die "No UUID on the encrypted partition ${LUKS_PARTITION:-?} — the system could not be started"
         chroot_exec "cat >> /etc/default/grub << 'GRUBEOF'
 
 # LUKS encryption support
-GRUB_CMDLINE_LINUX=\"root=/dev/mapper/cryptroot\"
+GRUB_CMDLINE_LINUX=\"cryptroot=UUID=${luks_uuid} cryptdm=cryptroot root=/dev/mapper/cryptroot\"
 GRUB_ENABLE_CRYPTODISK=y
 GRUBEOF"
     fi
@@ -70,7 +79,7 @@ GRUBEOF"
     # Regenerate initramfs with LUKS support if needed
     if [[ "${LUKS_ENABLED:-no}" == "yes" ]]; then
         try "Regenerating initramfs with LUKS support" \
-            chroot_exec "mkinitfs"
+            generate_initramfs
     fi
 
     # Generate GRUB config (Alpine uses grub-mkconfig, not update-grub)

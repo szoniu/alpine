@@ -4,8 +4,17 @@ source "${LIB_DIR}/protection.sh"
 
 # Default Alpine mirror
 : "${ALPINE_MIRROR:=https://dl-cdn.alpinelinux.org/alpine}"
-# Alpine release branch (v3.23 for stable, edge for latest)
-: "${ALPINE_BRANCH:=v3.23}"
+
+# _live_branch — Release to install: the one of the live system
+#
+# It used to be a fixed one, and two years later the newest ISO still installed it.
+# Anything that is not a plain release (edge, another distribution) gets the newest.
+_live_branch() {
+    local release=""
+    read -r release 2>/dev/null < "${1:-/etc/alpine-release}" || true
+    if [[ "${release}" =~ ^([0-9]+\.[0-9]+)\.[0-9]+$ ]]; then echo "v${BASH_REMATCH[1]}"; else echo "latest-stable"; fi
+}
+: "${ALPINE_BRANCH:=$(_live_branch)}"
 
 _BOOTSTRAP_STASH=""
 

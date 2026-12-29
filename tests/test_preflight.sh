@@ -31,6 +31,28 @@ assert_eq "ping dropped, there is only wget" 0 "$(_net 1 0 wget)"
 assert_eq "…with a time limit too" yes "$([[ "$(cat "${T}/asked")" == *"-T 5"*https://* ]] && echo yes || echo no)"
 assert_eq "nothing works" 1 "$(_net 1 1 curl)"
 
+echo "=== Tools for the chosen filesystem, before the disk is erased ==="
+# _missing <filesystem> [busybox] — what is installed on a live system that has everything else
+_missing() {
+    ( command() { if [[ "$1" == -v && "$2" == mkfs.@(btrfs|xfs) ]]; then return 1; elif [[ "$1" == -v ]]; then return 0; fi; builtin command "$@"; }
+      blkid() { echo "blkid from util-linux"; }; apk() { echo "$*"; }
+      mount() { echo "mount from util-linux 2.42"; }
+      if [[ "${2:-}" == busybox ]]; then mount() { echo "mount: unrecognized option: version"; return 1; }; fi
+      LUKS_ENABLED=no MODE=install FILESYSTEM="$1" ensure_dependencies 2>/dev/null | grep '^add' || true )
+}
+shopt -s extglob
+assert_eq "btrfs" yes "$([[ "$(_missing btrfs)" == *btrfs-progs* ]] && echo yes || echo no)"
+assert_eq "xfs" yes "$([[ "$(_missing xfs)" == *xfsprogs* ]] && echo yes || echo no)"
+assert_eq "ext4: nothing to install" "" "$(_missing ext4)"
+assert_eq "busybox mount: the real one, before the disk is erased" "add mount umount" "$(_missing ext4 busybox)"
+
+echo "=== Filesystems busybox mount would not find ==="
+modprobe() { echo "${!#}" >> "${T}/loaded"; return 1; }
+is_root() { return 0; }
+load_filesystem_modules
+assert_eq "all that can be scanned or installed on, also when one is missing" "btrfs ext4 xfs f2fs vfat ntfs3" "$(paste -sd' ' "${T}/loaded")"
+assert_eq "before anything is scanned or mounted" yes "$(awk '/^    load_filesystem_modules$/ {m=NR} /^    case "\$\{MODE\}" in/ {c=NR} END {print (m && m<c) ? "yes" : "no"}' "${SCRIPT_DIR}/install.sh")"
+
 echo ""
 echo "=== Results ==="
 echo "Passed: ${PASS}"

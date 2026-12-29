@@ -305,6 +305,8 @@ main() {
     einfo "Mode: ${MODE}"
     [[ "${DRY_RUN}" == "1" ]] && ewarn "DRY-RUN mode enabled"
 
+    load_filesystem_modules
+
     case "${MODE}" in
         full)
             run_configuration_wizard

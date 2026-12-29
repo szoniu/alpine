@@ -136,6 +136,8 @@ _tool_to_pkg() {
     case "$1" in
         mkfs.ext4)  echo "e2fsprogs" ;;
         mkfs.vfat)  echo "dosfstools" ;;
+        mkfs.btrfs) echo "btrfs-progs" ;;
+        mkfs.xfs)   echo "xfsprogs" ;;
         sfdisk)     echo "sfdisk" ;;
         partprobe)  echo "parted" ;;
         blkid)      echo "blkid" ;;
@@ -144,6 +146,16 @@ _tool_to_pkg() {
         dialog)     echo "dialog" ;;
         *)          echo "$1" ;;
     esac
+}
+
+# load_filesystem_modules — busybox mount does not ask the kernel for a missing one
+#
+# "Invalid argument" was all it said about a btrfs partition: a new installation
+# stopped there, and --resume would have found nothing on btrfs.
+load_filesystem_modules() {
+    if [[ "${DRY_RUN:-0}" == "1" ]] || ! is_root; then return 0; fi
+    local fs
+    for fs in btrfs ext4 xfs f2fs vfat ntfs3; do modprobe -q "${fs}" 2>/dev/null || true; done
 }
 
 # ensure_dependencies — Install missing tools automatically via apk
@@ -158,6 +170,9 @@ ensure_dependencies() {
         findmnt
         bc
     )
+
+    # Missing, it would be missed only after the disk has been erased
+    case "${FILESYSTEM:-}" in btrfs|xfs) required_tools+=("mkfs.${FILESYSTEM}") ;; esac
 
     # dialog or whiptail (need at least one)
     local has_dialog=0
@@ -192,6 +207,12 @@ ensure_dependencies() {
     if command -v blkid &>/dev/null && ! blkid --version 2>&1 | grep -i 'util-linux' >/dev/null; then
         missing_tools+=("blkid (util-linux)")
         missing_pkgs+=("blkid")
+    fi
+    # Neither does its mount know --types and --rbind: the chroot could not be set up,
+    # with the disk erased and the base system already on it
+    if ! mount --version 2>&1 | grep -i 'util-linux' >/dev/null; then
+        missing_tools+=("mount (util-linux)")
+        missing_pkgs+=("mount" "umount")
     fi
     # Before the first question about a passphrase, and before the disk is partitioned
     if ! command -v cryptsetup &>/dev/null && \

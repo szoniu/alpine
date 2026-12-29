@@ -21,7 +21,10 @@ rec_not "firmware not hard-installed (would fail phase)" 'APK: linux-firmware$'
 
 rec_reset
 KERNEL_TYPE="edge" FILESYSTEM="ext4" LUKS_ENABLED="no" kernel_install
-rec_has "edge → linux-edge"        'APK: linux-edge'
+rec_has "edge → linux-stable (there is no linux-edge)" 'APK: linux-stable'
+rec_has "…from community"          'COMMUNITY_REPO'
+rec_has "…its own initramfs"       'mkinitfs -o /boot/initramfs-stable'
+rec_has "…for its own modules, not those of the live system" 'basename /lib/modules/\*-stable'
 
 rec_reset
 KERNEL_TYPE="virt" FILESYSTEM="ext4" LUKS_ENABLED="no" kernel_install

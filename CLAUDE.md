@@ -84,14 +84,15 @@ hooks/                  — *.sh.example
 - `enable_community_repo()` / `enable_testing_repo()` — zarzadzanie repozytoriami
 
 #### lib/system.sh — wielofunkcyjny modul
-- `kernel_install()` — `apk add linux-lts` lub `linux-edge` + linux-firmware + microcode + `mkinitfs`
+- `kernel_install()` — `apk add linux-lts` lub `linux-stable` (wybor "edge"; paczki `linux-edge` nie ma) + linux-firmware + microcode + `mkinitfs`
 - `install_networking()` — NetworkManager + `rc-update add networkmanager default`
 - `system_create_users()` — shadow (useradd), doas (nie sudo), SSH
 - `generate_fstab()` — manualna generacja (Alpine nie ma genfstab)
-- `system_finalize()` — wlaczanie PELNEGO zestawu uslug OpenRC (apk --initdb NIE populuje runlevels): sysinit (devfs/dmesg/cgroups/hwdrivers), boot (modules/sysctl/hostname/bootmisc/hwclock/seedrng/fsck/root/localmount/swap/syslog), default (netmount/local/acpid/crond), shutdown. `_setup_device_manager` — eudev (udev/udev-trigger/udev-settle, mdev usuniety) dla desktopu, mdev dla headless
+- `system_finalize()` — wlaczanie PELNEGO zestawu uslug OpenRC (apk --initdb NIE populuje runlevels): sysinit (devfs/dmesg/cgroups/hwdrivers), boot (modules/sysctl/hostname/bootmisc/hwclock/seedrng/fsck/root/localmount/swap/syslog), default (netmount/local/acpid/crond), shutdown. `_setup_device_manager` — zawsze eudev (udev/udev-trigger/udev-settle, mdev usuniety), bo NetworkManager bez udev nie rusza karty sieciowej
 
 #### lib/bootloader.sh
-- GRUB only: `grub grub-efi` + `grub-install --target=x86_64-efi` + `grub-mkconfig -o /boot/grub/grub.cfg`
+- Linia jadra: `modules=...,<fs> rootfstype=<fs>`, a przy LUKS `cryptroot=UUID=... cryptdm=cryptroot`. Initramfs Alpine nie czyta `/etc/crypttab`; bez tego system nie wstaje
+- GRUB only: `grub grub-efi efibootmgr` + `grub-install --target=x86_64-efi` + `grub-mkconfig -o /boot/grub/grub.cfg`
 - ESP zawsze montowany w `/boot/efi`
 - Wsparcie LUKS i dual-boot (os-prober)
 
@@ -237,6 +238,13 @@ ALPINE_MIRROR
 - **O wszystko pyta `_gum_ask`** (`lib/dialog.sh`): na czas okna wyłącza zamianę Entera na znak nowej linii (`stty -icrnl`), bo Enter wciśnięty przed narysowaniem okna przesuwał wybór w dół (void#54). Stan terminala wraca po każdym wyjściu, przy Ctrl-C przez `restore_terminal` w pułapce wyjścia. Klawisz w głównej powłoce czyta tylko `_gum_read_key` w podpowłoce: `read -s` przerwane przez Ctrl-C przywraca stan bez echa już po tej pułapce.
 
 Testy: `bash tests/run_all.sh`; te zasady pilnuje `tests/test_preset_wizard.sh`.
+
+### Nosnik Alpine to busybox i mdev (z pelnych instalacji w maszynie wirtualnej)
+
+- `mount` z busyboksa nie zna `--types`/`--rbind` i nie laduje modulow systemow plikow: `ensure_dependencies` doinstalowuje `mount` i `umount` z util-linux, a `load_filesystem_modules` laduje moduly na starcie.
+- Po kazdym zapisie tablicy partycji `_settle_mdev`: jadro uruchamia osobny `mdev` na kazde zdarzenie, bez kolejnosci, i wezly partycji znikaly z `/dev`.
+- Wersja instalowanego systemu = wersja nosnika (`_live_branch`), nie stala w kodzie. Strefa czasowa sprawdzana w nowym systemie, bo nosnik nie ma `tzdata`.
+- Pilnuja tego `test_preflight.sh`, `test_mdev_nodes.sh`, `test_boot_and_release.sh`, `test_empty_configs.sh`.
 
 ## Jak dodawac opcje
 
