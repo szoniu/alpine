@@ -406,8 +406,11 @@ system_create_users() {
             user_shell="/bin/bash"
         fi
 
-        try "Creating user ${USERNAME}" \
-            chroot_exec "useradd -m -G ${groups} -s ${user_shell} ${USERNAME}"
+        # After a power cut later in this phase the account is already there
+        if [[ "${DRY_RUN:-0}" == "1" ]] || ! chroot_exec "id -u ${USERNAME}" &>/dev/null; then
+            try "Creating user ${USERNAME}" \
+                chroot_exec "useradd -m -G ${groups} -s ${user_shell} ${USERNAME}"
+        fi
 
         if [[ -n "${USER_PASSWORD_HASH:-}" ]]; then
             echo "${USERNAME}:${USER_PASSWORD_HASH}" > "${MOUNTPOINT}/tmp/.pw_hash_$$"

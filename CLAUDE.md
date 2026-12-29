@@ -244,7 +244,7 @@ Testy: `bash tests/run_all.sh`; te zasady pilnuje `tests/test_preset_wizard.sh`.
 - `mount` z busyboksa nie zna `--types`/`--rbind` i nie laduje modulow systemow plikow: `ensure_dependencies` doinstalowuje `mount` i `umount` z util-linux, a `load_filesystem_modules` laduje moduly na starcie.
 - Po kazdym zapisie tablicy partycji `_settle_mdev`: jadro uruchamia osobny `mdev` na kazde zdarzenie, bez kolejnosci, i wezly partycji znikaly z `/dev`.
 - Wersja instalowanego systemu = wersja nosnika (`_live_branch`), nie stala w kodzie. Strefa czasowa sprawdzana w nowym systemie, bo nosnik nie ma `tzdata`.
-- Pilnuja tego `test_preflight.sh`, `test_mdev_nodes.sh`, `test_boot_and_release.sh`, `test_empty_configs.sh`.
+- Pilnuja tego `test_preflight.sh`, `test_mdev_nodes.sh`, `test_boot_and_release.sh`, `test_empty_configs.sh`, a powtórzonej fazy kont `test_users.sh`.
 
 ## Jak dodawac opcje
 
