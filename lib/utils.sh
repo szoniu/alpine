@@ -173,6 +173,8 @@ ensure_dependencies() {
 
     # Missing, it would be missed only after the disk has been erased
     case "${FILESYSTEM:-}" in btrfs|xfs) required_tools+=("mkfs.${FILESYSTEM}") ;; esac
+    # --resume does not know the filesystem yet, and needs btrfs(8) to mount subvolumes
+    if [[ "${MODE:-}" == "resume" && "${FILESYSTEM:-}" != "btrfs" ]]; then required_tools+=("mkfs.btrfs"); fi
 
     # dialog or whiptail (need at least one)
     local has_dialog=0
@@ -203,20 +205,21 @@ ensure_dependencies() {
         missing_pkgs+=("dialog")
     fi
 
-    # busybox has a blkid that ignores its options; the installer needs the real one
-    if command -v blkid &>/dev/null && ! blkid --version 2>&1 | grep -i 'util-linux' >/dev/null; then
-        missing_tools+=("blkid (util-linux)")
-        missing_pkgs+=("blkid")
-    fi
-    # Neither does its mount know --types and --rbind: the chroot could not be set up,
-    # with the disk erased and the base system already on it
-    if ! mount --version 2>&1 | grep -i 'util-linux' >/dev/null; then
-        missing_tools+=("mount (util-linux)")
-        missing_pkgs+=("mount" "umount")
-    fi
+    # busybox has its own versions of these, and that they exist says nothing: they do
+    # not know the options. Without the real lsblk (Alpine 3.25 has one in busybox) the
+    # wizard shows no disks and --resume finds nothing; without the real mount the
+    # chroot cannot be set up, with the disk already erased.
+    for dep in blkid lsblk mount umount; do
+        if command -v "${dep}" &>/dev/null && ! "${dep}" --version 2>&1 | grep -i 'util-linux' >/dev/null; then
+            missing_tools+=("${dep} (util-linux)")
+            missing_pkgs+=("${dep}")
+        fi
+    done
     # Before the first question about a passphrase, and before the disk is partitioned
+    # With --resume always: whether there is an encrypted partition cannot be told yet,
+    # the lsblk that would tell is installed right here
     if ! command -v cryptsetup &>/dev/null && \
-       { [[ "${LUKS_ENABLED:-no}" == "yes" ]] || [[ "${MODE:-}" == "resume" && -n "$(_closed_luks_partitions)" ]]; }; then
+       [[ "${LUKS_ENABLED:-no}" == "yes" || "${MODE:-}" == "resume" ]]; then
         missing_tools+=("cryptsetup")
         missing_pkgs+=("cryptsetup")
     fi

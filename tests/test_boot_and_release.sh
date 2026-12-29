@@ -33,6 +33,24 @@ rec_reset
 ( LUKS_ENABLED=yes LUKS_PARTITION=/dev/vdz9 FILESYSTEM=ext4 bootloader_install ) || true
 rec_has "it says so" 'DIE: No UUID on the encrypted partition /dev/vdz9'
 
+harness_mock
+echo "=== The firmware entry points to this partition ==="
+SYSFS="${MOUNTPOINT}/sys"; mkdir -p "${SYSFS}/class/block/vdz1"; echo 1 > "${SYSFS}/class/block/vdz1/partition"
+blkid() { echo "new-uuid"; }; whole_disk_of() { echo /dev/vdz; }
+_entry() { # <what efibootmgr -v prints>
+    local ENTRIES="$1"; rec_reset
+    chroot_exec() { if [[ "$1" == "efibootmgr -v" ]]; then echo "${ENTRIES}"; else printf 'CHROOT: %s\n' "$*" >> "${REC}"; fi; }
+    ESP_PARTITION=/dev/vdz1 _ensure_efi_entry
+}
+_entry 'Boot0002* alpine HD(1,GPT,old-uuid,0x800,0x100000)/\EFI\alpine\grubx64.efi'
+rec_has "left by an earlier installation: one more is added" "efibootmgr -q -c -d '/dev/vdz' -p 1 -L alpine -l '.EFI.alpine.grubx64.efi'"
+rec_not "…and nothing is deleted" 'efibootmgr.* -B'
+_entry 'Boot0002* alpine HD(1,GPT,NEW-UUID,0x800,0x100000)/\EFI\alpine\grubx64.efi'
+rec_not "it is there: nothing to do" 'efibootmgr'
+_entry 'Boot0002* debian HD(1,GPT,new-uuid,0x800,0x100000)/\EFI\debian\shimx64.efi'
+rec_has "another system on the same ESP is not ours" 'efibootmgr -q -c'
+
+harness_mock
 echo "=== Timezone: the live ISO has no tzdata ==="
 rec_reset
 mkdir -p "${MOUNTPOINT}/usr/share/zoneinfo/Mars"; : > "${MOUNTPOINT}/usr/share/zoneinfo/Mars/Base"

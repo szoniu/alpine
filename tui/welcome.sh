@@ -122,5 +122,12 @@ Installation aborted. No changes were made to any disk."
         fi
     fi
 
+    # Before the hardware is looked at: busybox lsblk would show no disks
+    if [[ "${DRY_RUN:-0}" != "1" ]]; then
+        dialog_infobox "Preparing" "Installing the tools the installer needs..."
+        ensure_dependencies >> "${LOG_FILE}" 2>&1 || dialog_msgbox "Missing Tools" \
+            "Some tools could not be installed, so disks may not be visible.\n\nCheck the network. Details: ${LOG_FILE}" || true
+    fi
+
     return "${TUI_NEXT}"
 }

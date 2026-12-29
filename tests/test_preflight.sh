@@ -35,16 +35,32 @@ echo "=== Tools for the chosen filesystem, before the disk is erased ==="
 # _missing <filesystem> [busybox] — what is installed on a live system that has everything else
 _missing() {
     ( command() { if [[ "$1" == -v && "$2" == mkfs.@(btrfs|xfs) ]]; then return 1; elif [[ "$1" == -v ]]; then return 0; fi; builtin command "$@"; }
-      blkid() { echo "blkid from util-linux"; }; apk() { echo "$*"; }
-      mount() { echo "mount from util-linux 2.42"; }
-      if [[ "${2:-}" == busybox ]]; then mount() { echo "mount: unrecognized option: version"; return 1; }; fi
-      LUKS_ENABLED=no MODE=install FILESYSTEM="$1" ensure_dependencies 2>/dev/null | grep '^add' || true )
+      apk() { echo "$*"; }; _tool() { echo "from util-linux 2.42"; }
+      if [[ "${2:-}" == busybox ]]; then _tool() { echo "unrecognized option: version"; return 1; }; fi
+      blkid() { _tool; }; lsblk() { _tool; }; mount() { _tool; }; umount() { _tool; }
+      LUKS_ENABLED=no MODE="${_mode:-install}" FILESYSTEM="$1" ensure_dependencies 2>/dev/null | grep '^add' || true )
 }
 shopt -s extglob
 assert_eq "btrfs" yes "$([[ "$(_missing btrfs)" == *btrfs-progs* ]] && echo yes || echo no)"
 assert_eq "xfs" yes "$([[ "$(_missing xfs)" == *xfsprogs* ]] && echo yes || echo no)"
 assert_eq "ext4: nothing to install" "" "$(_missing ext4)"
-assert_eq "busybox mount: the real one, before the disk is erased" "add mount umount" "$(_missing ext4 busybox)"
+assert_eq "--resume: btrfs, the filesystem is not known yet" "add btrfs-progs" "$(_mode=resume _missing "" | sed 's/--no-interactive //')"
+assert_eq "busybox: the real tools, although it has them all" "add blkid lsblk mount umount" "$(_missing ext4 busybox)"
+_resume_tools() (
+    command() { [[ "$1" != -v || "$2" != cryptsetup ]] || return 1; [[ "$1" == -v ]] || builtin command "$@"; }
+    lsblk() { echo "unrecognized option"; return 1; }; blkid() { echo util-linux; }; mount() { echo util-linux; }; umount() { echo util-linux; }
+    apk() { echo "$*"; }
+    LUKS_ENABLED=no MODE=resume ensure_dependencies 2>/dev/null | grep '^add' || true
+)
+assert_eq "--resume: cryptsetup, although nothing can see the container yet" "add lsblk cryptsetup" "$(_resume_tools)"
+source "${SCRIPT_DIR}/lib/dialog.sh"; source "${SCRIPT_DIR}/tui/welcome.sh"
+_welcome() ( # <DRY_RUN> — what has been done when the first screen is over
+    dialog_msgbox() { :; }; dialog_yesno() { :; }; dialog_infobox() { :; }; is_root() { return 0; }; is_efi() { return 0; }
+    is_supported_arch() { return 0; }; has_network() { return 0; }; ensure_dependencies() { echo installed >&3; }
+    DRY_RUN="$1" DIALOG_CMD=gum screen_welcome 3>&1 > /dev/null 2>&1 || true
+)
+assert_eq "the wizard has them before it looks for disks" "installed" "$(_welcome 0)"
+assert_eq "…but a dry run installs nothing" "" "$(_welcome 1)"
 
 echo "=== Filesystems busybox mount would not find ==="
 modprobe() { echo "${!#}" >> "${T}/loaded"; return 1; }

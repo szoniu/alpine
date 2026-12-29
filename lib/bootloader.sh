@@ -11,6 +11,28 @@ bootloader_install() {
 }
 
 # _install_grub — Install GRUB for x86_64 EFI
+# _ensure_efi_entry — An entry of the firmware that points to THIS partition
+#
+# Alpine's grub-install looks at the path only: with an entry left by an earlier
+# installation it says "already registered" and adds nothing. That one names a
+# partition which is gone, and the new system did not start. Entries of others stay:
+# there may be a second Alpine on another disk.
+_ensure_efi_entry() {
+    if [[ "${DRY_RUN:-0}" == "1" ]]; then return 0; fi
+    local ESP_PARTITION="${ESP_PARTITION:-}"
+    local loader='\EFI\alpine\grubx64.efi' partuuid number entries
+    partuuid=$(blkid -s PARTUUID -o value "${ESP_PARTITION}" 2>/dev/null) || partuuid=""
+    number=$(cat "${SYSFS:-/sys}/class/block/$(basename "$(readlink -f "${ESP_PARTITION}")")/partition" 2>/dev/null) || number=""
+    entries=$(chroot_exec "efibootmgr -v" 2>/dev/null) || entries=""
+    if [[ -z "${partuuid}" || -z "${number}" || -z "${entries}" ]]; then
+        ewarn "Cannot check the UEFI boot entry. If the system does not start, add ${loader} in the firmware setup."
+        return 0
+    fi
+    if grep -iF "${partuuid}" <<< "${entries}" | grep -iF "${loader}" >/dev/null; then return 0; fi
+    try "Adding the UEFI boot entry" \
+        chroot_exec "efibootmgr -q -c -d '$(whole_disk_of "${ESP_PARTITION}")' -p ${number} -L alpine -l '${loader}'"
+}
+
 _install_grub() {
     einfo "Installing GRUB bootloader..."
 
@@ -75,6 +97,7 @@ GRUBEOF"
     # Install GRUB to ESP with unique bootloader-id
     try "Installing GRUB to ${efi_dir}" \
         chroot_exec "grub-install --target=x86_64-efi --efi-directory=${efi_dir} --bootloader-id=alpine"
+    _ensure_efi_entry
 
     # Regenerate initramfs with LUKS support if needed
     if [[ "${LUKS_ENABLED:-no}" == "yes" ]]; then
