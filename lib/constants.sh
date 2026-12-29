@@ -12,6 +12,14 @@ readonly INSTALLER_NAME="Alpine Linux TUI Installer"
 : "${CHECKPOINT_DIR:=/tmp/alpine-installer-checkpoints}"
 : "${CHECKPOINT_DIR_SUFFIX:=/tmp/alpine-installer-checkpoints}"
 : "${CONFIG_FILE:=/tmp/alpine-installer.conf}"
+# The copy on the disk being installed, for --resume. A fixed name: with
+# `--config my.conf` it was saved as my.conf and --resume never found it.
+: "${CONFIG_ON_TARGET:=/tmp/alpine-installer.conf}"
+# Name of the encrypted root. Fixed: the installed system is configured with it.
+LUKS_NAME="cryptroot"
+# Where to look whether a name is taken. Tests use a directory of their own: the
+# machine they run on may have a cryptroot, and it must neither be seen nor touched.
+MAPPER_DIR="/dev/mapper"
 
 # Partition sizes (MiB)
 readonly ESP_SIZE_MIB=512
@@ -130,6 +138,9 @@ readonly -a CONFIG_VARS=(
     ESP_REUSE
     ROOT_PARTITION
     SWAP_PARTITION
+    ROOT_UUID       # recorded after partitioning: whose configuration this is,
+    ESP_UUID        # and how --resume knows an ESP or swap on another disk
+    SWAP_UUID       # after the device names changed
     WINDOWS_DETECTED
     LINUX_DETECTED
     DETECTED_OSES_SERIALIZED
