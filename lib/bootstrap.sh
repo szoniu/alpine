@@ -23,6 +23,7 @@ _bootstrap_stash() {
         cp -a "${CHECKPOINT_DIR}/." "${stash}/checkpoints/" 2>/dev/null || true
         CHECKPOINT_DIR="${stash}/checkpoints"
         export CHECKPOINT_DIR
+        checkpoint_drop_from bootstrap
     fi
     local var
     for var in LOG_FILE SKIPPED_LOG; do
@@ -86,6 +87,10 @@ bootstrap_install() {
             -exec rm -rf {} + 2>/dev/null || true
     fi
 
+    # Back at once, not after the bootstrap: it needs the network more than any other
+    # phase, and without this a failure left nothing for --resume to find
+    _bootstrap_unstash
+
     # Set up apk repositories for the target system
     mkdir -p "${MOUNTPOINT}/etc/apk"
     cat > "${MOUNTPOINT}/etc/apk/repositories" << REPOEOF
@@ -107,8 +112,6 @@ REPOEOF
         apk add --root "${MOUNTPOINT}" --initdb \
             --repositories-file="${MOUNTPOINT}/etc/apk/repositories" \
             alpine-base
-
-    _bootstrap_unstash
 
     einfo "Base system installed to ${MOUNTPOINT}"
 }
