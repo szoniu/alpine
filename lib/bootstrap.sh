@@ -7,6 +7,8 @@ source "${LIB_DIR}/protection.sh"
 # Alpine release branch (v3.23 for stable, edge for latest)
 : "${ALPINE_BRANCH:=v3.23}"
 
+_BOOTSTRAP_STASH=""
+
 # _bootstrap_stash — Take what the disks phase has put on the target out of the way
 #
 # The target has to be empty for the bootstrap, and by then it holds the checkpoints,
@@ -15,6 +17,7 @@ source "${LIB_DIR}/protection.sh"
 _bootstrap_stash() {
     local stash
     stash=$(mktemp -d "${TMPDIR:-/tmp}/alpine-stash.XXXXXX") || die "Cannot create a temporary directory"
+    _BOOTSTRAP_STASH="${stash}"
     if [[ "${CHECKPOINT_DIR}" == "${MOUNTPOINT}"/* ]]; then
         mkdir -p "${stash}/checkpoints"
         cp -a "${CHECKPOINT_DIR}/." "${stash}/checkpoints/" 2>/dev/null || true
@@ -36,6 +39,8 @@ _bootstrap_stash() {
 # the empty @home hides it from the first boot on.
 _bootstrap_unstash() {
     mount_filesystems
+    # With /var/log on a subvolume of its own both logs are still there; the copy has it all
+    if [[ -n "${_BOOTSTRAP_STASH:-}" ]]; then rm -f "${MOUNTPOINT}/var/log/alpine-installer.log" "${MOUNTPOINT}/var/log/alpine-installer-skipped.log"; fi
     if [[ -s "${SKIPPED_LOG:-}" && "${SKIPPED_LOG}" != "${MOUNTPOINT}"/* ]]; then
         mkdir -p "${MOUNTPOINT}/var/log"
         cat "${SKIPPED_LOG}" >> "${MOUNTPOINT}/var/log/alpine-installer-skipped.log" || true
@@ -43,6 +48,7 @@ _bootstrap_unstash() {
     log_relocate_to_target
     checkpoint_migrate_to_target
     _save_config_to_target
+    if [[ -n "${_BOOTSTRAP_STASH:-}" ]]; then rm -rf "${_BOOTSTRAP_STASH}"; _BOOTSTRAP_STASH=""; fi
 }
 
 # bootstrap_install — Install base Alpine Linux system using apk --root
@@ -69,6 +75,11 @@ bootstrap_install() {
             [[ -z "${m}" ]] && continue
             umount -l "${m}" 2>/dev/null || true
         done
+
+        # rm goes through whatever is still mounted: a shared ESP, @home
+        if awk -v mp="${MOUNTPOINT}" '$2 ~ "^"mp"/" { found = 1 } END { exit !found }' "${PROC_MOUNTS:-/proc/mounts}" 2>/dev/null; then
+            die "Something under ${MOUNTPOINT} cannot be unmounted — nothing was deleted. Reboot the live system and run --resume."
+        fi
 
         # Remove ALL contents
         find "${MOUNTPOINT}" -mindepth 1 -maxdepth 1 \
