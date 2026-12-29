@@ -231,6 +231,7 @@ ALPINE_MIRROR
 - **`bootstrap_install` opróżnia dysk docelowy**, a są tam już punkty kontrolne, konfiguracja i log. Idą na bok i wracają zaraz po sprzątaniu, przed bootstrapem, bo ta faza najbardziej zależy od sieci. Bez katalogu logu następny komunikat kończył instalację. Punkty faz od `bootstrap` w górę są kasowane (`checkpoint_drop_from`), a przed `rm -rf` nic nie może być zamontowane pod spodem.
 - **„Nic nie znaleziono” wolno powiedzieć tylko wtedy, gdy naprawdę zajrzano wszędzie:** brak roota, `lsblk` albo `blkid`, partycja nie do zamontowania i zamknięty kontener mają własny komunikat (`RESUME_PROBLEM`, kod 3), bo tamten odsyła do nowej instalacji.
 - **`blkid` z busyboxa ignoruje `-s`/`-o`** i wypisuje całą linię z nazwą urządzenia. `ensure_dependencies` doinstalowuje prawdziwy, a `get_uuid` przyjmuje tylko sam identyfikator.
+- **O zajętą nazwę kontenera pytaj przez `MAPPER_DIR`**, a test, który ładuje `lib/disk.sh`, ustawia własny katalog: komputer, na którym biegną testy, może mieć prawdziwy `/dev/mapper/cryptroot`.
 - **Testy zaślepiają polecenia** (`lsblk`, `mount`, `findmnt`, `blkid`), nie funkcje instalatora, i w kodzie nie ma gałęzi „tylko dla testów”: osobna droga ukrywała błędy samego montowania.
 
 - **O wszystko pyta `_gum_ask`** (`lib/dialog.sh`): na czas okna wyłącza zamianę Entera na znak nowej linii (`stty -icrnl`), bo Enter wciśnięty przed narysowaniem okna przesuwał wybór w dół (void#54). Stan terminala wraca po każdym wyjściu, przy Ctrl-C przez `restore_terminal` w pułapce wyjścia.
