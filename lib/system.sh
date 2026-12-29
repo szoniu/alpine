@@ -101,8 +101,9 @@ system_set_keymap() {
     apk_install_if_available kbd-bkeymaps
 
     # The wizard's "uk" is gb there, and in XKB below as well
-    local map="${keymap}"
+    local map="${keymap}" xkb
     if [[ "${map}" == "uk" ]]; then map="gb"; fi
+    xkb="${map}"    # a layout the console has no file for can still exist there
 
     # loadkmap wants a whole path; /etc/keymap is where setup-keymap puts the file
     if [[ "${DRY_RUN:-0}" != "1" ]]; then
@@ -124,7 +125,7 @@ system_set_keymap() {
 Section \"InputClass\"
     Identifier \"keyboard-all\"
     MatchIsKeyboard \"on\"
-    Option \"XkbLayout\" \"${map}\"
+    Option \"XkbLayout\" \"${xkb}\"
     Option \"XkbModel\" \"pc105\"
 EndSection
 XKBEOF"
@@ -249,9 +250,13 @@ _generate_fstab_manual() {
 
 # kernel_flavor — The package linux-<this>, also the end of the names of its files
 #
-# There is no linux-edge in any release; the newest kernel is linux-stable.
+# The newest kernel is linux-stable since v3.23; v3.22 and older have linux-edge.
 kernel_flavor() {
-    if [[ "${KERNEL_TYPE:-lts}" == "edge" ]]; then echo "stable"; else echo "lts"; fi
+    if [[ "${KERNEL_TYPE:-lts}" != "edge" ]]; then echo "lts"; return 0; fi
+    case "${ALPINE_BRANCH:-}" in
+        v3.[0-9]|v3.1[0-9]|v3.2[0-2]) echo "edge" ;;
+        *)                            echo "stable" ;;
+    esac
 }
 
 # generate_initramfs — For the installed kernel
@@ -275,7 +280,7 @@ kernel_install() {
             ;;
         edge)
             enable_community_repo
-            apk_install "Installing the newest kernel" linux-stable
+            apk_install "Installing the newest kernel" "linux-$(kernel_flavor)"
             ;;
         *)
             ewarn "Unknown kernel type '${kernel_type}', defaulting to linux-lts"
@@ -406,8 +411,14 @@ system_create_users() {
             user_shell="/bin/bash"
         fi
 
-        # After a power cut later in this phase the account is already there
-        if [[ "${DRY_RUN:-0}" == "1" ]] || ! chroot_exec "id -u ${USERNAME}" &>/dev/null; then
+        # After a power cut in this phase the account is there, perhaps half-made. One of
+        # the system (games, guest) is not ours: useradd refuses it, and says so.
+        local uid home="/home/${USERNAME}"
+        uid=$(chroot_exec "id -u ${USERNAME}" 2>/dev/null) || uid=""
+        if [[ "${uid}" =~ ^[0-9]+$ && ${uid} -ge 1000 ]]; then
+            try "Completing user ${USERNAME}" \
+                chroot_exec "usermod -s ${user_shell} -aG ${groups} ${USERNAME} && { [ -d ${home} ] || { mkdir -m 700 ${home} && cp -a /etc/skel/. ${home}/ && chown -R ${USERNAME}:\$(id -g ${USERNAME}) ${home}; }; }"
+        else
             try "Creating user ${USERNAME}" \
                 chroot_exec "useradd -m -G ${groups} -s ${user_shell} ${USERNAME}"
         fi

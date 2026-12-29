@@ -84,7 +84,7 @@ hooks/                  — *.sh.example
 - `enable_community_repo()` / `enable_testing_repo()` — zarzadzanie repozytoriami
 
 #### lib/system.sh — wielofunkcyjny modul
-- `kernel_install()` — `apk add linux-lts` lub `linux-stable` (wybor "edge"; paczki `linux-edge` nie ma) + linux-firmware + microcode + `mkinitfs`
+- `kernel_install()` — `apk add linux-lts` lub `linux-stable` (wybor "edge"; do v3.22 paczka nazywa sie `linux-edge`) + linux-firmware + microcode + `mkinitfs`
 - `install_networking()` — NetworkManager + `rc-update add networkmanager default`
 - `system_create_users()` — shadow (useradd), doas (nie sudo), SSH
 - `generate_fstab()` — manualna generacja (Alpine nie ma genfstab)
@@ -148,7 +148,7 @@ hooks/                  — *.sh.example
 - `shadow` — pelne useradd/chpasswd (busybox wersje sa ograniczone)
 - Brak init system choice — zawsze OpenRC
 - Brak CPU march flags — binarne paczki, nie kompilowane
-- `linux-lts` / `linux-edge` — dwa warianty kernela
+- `linux-lts` / `linux-stable` (do v3.22 `linux-edge`) — dwa warianty kernela
 - `/etc/apk/repositories` — konfiguracja repozytoriow (main, community, testing)
 
 ### niri support
@@ -222,7 +222,7 @@ ALPINE_MIRROR
 ### Wznowienie (`lib/resume.sh`)
 
 - **`--resume` nigdy nie partycjonuje ani nie formatuje** (`_KEEP_DISK` w `tui/progress.sh`): montuje albo kończy komunikatem. Brak punktu `disks`, nieudane montowanie i „nic nie znaleziono” to powody do zatrzymania, nie do nowej instalacji.
-- **Gotowego systemu nie wolno nadpisać po cichu.** `--install` o nic nie pyta, więc na zamontowanym, ukończonym systemie kończy się komunikatem (`_adopt_mounted_progress`); kreator idzie dalej, bo tam padło ERASE. Schemat ręczny niczego nie formatuje, więc nie rusza partycji, na której są punkty tego instalatora (`_refuse_used_root`). `system_finalize` nie kasuje punktów ani konfiguracji: przerwanie w tym miejscu zostawiałoby gotowy system bez śladu. Konfiguracja (hashe) znika dopiero po punkcie `finalize`.
+- **Gotowego systemu nie wolno nadpisać po cichu.** `--install` zagląda na to, co ma skasować (`_finished_systems`, także gdy nic nie jest zamontowane: na końcu instalacji dysk jest odmontowany przed ostatnim oknem), i wymaga wpisania ERASE; z `--non-interactive` się zatrzymuje. Zamknięta partycja szyfrowana i dysk, którego nie da się obejrzeć, liczą się jako „nie da się wykluczyć”. Kreator pyta o ERASE sam. Schemat ręczny niczego nie formatuje, więc nie rusza roota, na którym jest jakikolwiek system (`_refuse_used_root`, drugi raz po zamontowaniu). Znakiem ukończonego systemu jest punkt kontrolny w /tmp: system używany od dawna mógł go już stracić. `system_finalize` nie kasuje punktów ani konfiguracji: przerwanie w tym miejscu zostawiałoby gotowy system bez śladu. Konfiguracja (hashe) znika dopiero po punkcie `finalize`.
 - **Nazwy partycji z zapisanej konfiguracji są nieaktualne po restarcie.** `rebase_on_found_partition` przelicza je od partycji, na której leżą dane. Na tym samym dysku tożsamością jest numer partycji; ESP albo swap na innym dysku tylko po UUID (fstab albo `ESP_UUID`/`SWAP_UUID`), inaczej stop. `ROOT_UUID` mówi, czyja jest konfiguracja.
 - **Punkty kontrolne w `/tmp` na dysku to jeszcze nie przerwana instalacja:** ukończony system też je ma (`finalize` = pomijany), tak samo system, z którego uruchomiono instalator. Czytane jest tylko to, co należy do roota i nie jest dowiązaniem.
 - **Konfiguracja z dysku to dane, nie kod:** `config_load` wykonuje plik jako powłokę, więc `_is_plain_config` wpuszcza tylko linie `NAZWA='wartość'`.

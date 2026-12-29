@@ -71,6 +71,7 @@ assert_eq "loadkmap gets the path of a file that is there" "map pl" "$(_keymap p
 assert_eq "uk is gb" "map gb" "$(_keymap uk)"
 rec_has "…also for the desktop" 'XkbLayout" "gb"'
 assert_eq "not known: us" "map us" "$(_keymap xx)"
+rec_has "…but the desktop may know it" 'XkbLayout" "xx"'
 
 echo "=== The release of the live system ==="
 f="${MOUNTPOINT}/release"
