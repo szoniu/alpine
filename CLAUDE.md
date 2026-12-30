@@ -32,7 +32,7 @@ lib/
 ├── protection.sh       — Guard: sprawdza $_ALPINE_INSTALLER
 ├── constants.sh        — Stale, sciezki, CONFIG_VARS[]
 ├── logging.sh          — elog/einfo/ewarn/eerror/die/die_trace
-├── utils.sh            — try() (text fallback, LIVE_OUTPUT), checkpoint_*/validate/migrate, cleanup_target_disk, infer_config_from_partition
+├── utils.sh            — try() (text fallback, LIVE_OUTPUT), checkpoint_*/validate/migrate, sync_clock (best effort, nigdy przez try), cleanup_target_disk, infer_config_from_partition
 ├── resume.sh           — Wznowienie: skan dysków, przeliczenie nazw partycji, wybór dysku w kreatorze --resume
 ├── dialog.sh           — Wrapper gum/dialog/whiptail, primitives, wizard runner, bundled gum extraction
 ├── config.sh           — config_save/load/set/get/dump/diff (${VAR@Q}), validate_config()
