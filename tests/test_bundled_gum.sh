@@ -31,7 +31,12 @@ fi
 
 # Started with SIGINT ignored, as by a CI runner, the installer could not trap it
 RESET_INT=()
-if env --default-signal=INT true 2>/dev/null; then RESET_INT=(env --default-signal=INT); fi
+for _try in "env --default-signal=INT" "perl -e \$SIG{INT}='DEFAULT';exec@ARGV"; do
+    read -ra _words <<< "${_try}"
+    if [[ -z "$( (trap '' INT; "${_words[@]}" bash -c 'kill -INT $$; echo ignored') 2>&1 )" ]]; then
+        RESET_INT=("${_words[@]}"); break
+    fi
+done
 
 # The whole installer with its own traps: only its last line, the call of main, is
 # replaced by the commands of the case.
@@ -104,6 +109,10 @@ echo "=== Nothing is left, however the installer ends ==="
     assert_eq "…and no directory" "1 0" "$(_said error dirs) $(_left error)"
     assert_eq "Ctrl-C: its exit code" "130" "$(_installer int "${USE}; kill -INT \$\$; sleep 5")"
     assert_eq "…and no directory" "1 0" "$(_said int dirs) $(_left int)"
+    # rm fails: the rest of the cleanup is still done, and the exit code stays
+    assert_eq "the directory cannot be deleted: its exit code" "3" \
+        "$(_installer stuck 'release_all_untouched() { echo done > "${CASE}/rest"; }; init_dialog; rm() { return 1; }; exit 3')"
+    assert_eq "…and the rest is cleaned up" "done" "$(_said stuck rest)"
     assert_eq "TERM: its exit code" "143" "$(_installer term "${USE}; kill -TERM \$\$; sleep 5")"
     assert_eq "…and no directory" "1 0" "$(_said term dirs) $(_left term)"
 }
@@ -149,6 +158,12 @@ assert_eq "without gum on the live system: the same" "0 ${archive}" \
 assert_eq "a damaged archive does not stop the installation" "0" \
     "$(_installer broken "${FINALIZE}"'; DATA_DIR="${T}/data"; system_finalize')"
 assert_eq "…and nothing of it gets to the new system" "no" "$([[ -e "${T}/broken/target/usr/local/bin/gum" ]] && echo yes || echo no)"
+# shellcheck disable=SC2016
+assert_eq "a full disk on the new system: the installation goes on" "0" \
+    "$(_installer full "${FINALIZE}"'; cp() { printf half > "${MOUNTPOINT}/usr/local/bin/gum"; return 1; }; system_finalize')"
+assert_eq "…without half of a program left there" "no" "$([[ -e "${T}/full/target/usr/local/bin/gum" ]] && echo yes || echo no)"
+# shellcheck disable=SC2016
+assert_eq "a full /tmp: the installation goes on" "0" "$(_installer fulltmp "${FINALIZE}"'; mktemp() { return 1; }; system_finalize')"
 # shellcheck disable=SC2016
 assert_eq "no place for it on the new system: the installation goes on" "0" \
     "$(_installer noplace "${FINALIZE}"'; mkdir "${MOUNTPOINT}/usr"; : > "${MOUNTPOINT}/usr/local"; system_finalize')"
