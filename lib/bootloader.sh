@@ -102,7 +102,8 @@ GRUBEOF"
     # Regenerate initramfs with LUKS support if needed
     if [[ "${LUKS_ENABLED:-no}" == "yes" ]]; then
         try "Regenerating initramfs with LUKS support" \
-            generate_initramfs
+            make_initramfs
+        try "Checking the initramfs" check_initramfs dm-crypt
     fi
 
     # Generate GRUB config (Alpine uses grub-mkconfig, not update-grub)
