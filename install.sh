@@ -264,12 +264,7 @@ preflight_checks() {
 
     ensure_dependencies
 
-    # Sync clock if possible
-    if command -v chronyd &>/dev/null && [[ "${DRY_RUN}" != "1" ]]; then
-        try "Syncing system clock" chronyd -q || true
-    elif command -v ntpd &>/dev/null && [[ "${DRY_RUN}" != "1" ]]; then
-        try "Syncing system clock" ntpd -d -q -p pool.ntp.org || true
-    fi
+    if [[ "${DRY_RUN}" != "1" ]]; then sync_clock; fi
 
     einfo "Preflight checks passed"
 }
