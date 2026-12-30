@@ -204,7 +204,7 @@ _generate_fstab_manual() {
                             local subvol="${parts[$idx]}"
                             local mpoint="${parts[$((idx + 1))]}"
                             [[ "${subvol}" == "@" ]] && continue
-                            echo "UUID=${root_uuid}   ${mpoint}          btrfs   subvol=${subvol},compress=zstd,noatime,defaults  0 2"
+                            echo "UUID=${root_uuid}   ${mpoint}          btrfs   subvol=${subvol// /\\040},compress=zstd,noatime,defaults  0 2"
                         done
                     fi
                     ;;
@@ -252,6 +252,13 @@ _generate_fstab_manual() {
 #
 # The newest kernel is linux-stable since v3.23; v3.22 and older have linux-edge.
 kernel_flavor() {
+    # The config is lost: the one that is installed
+    if [[ -z "${KERNEL_TYPE:-}" ]]; then
+        local dir
+        for dir in "${MOUNTPOINT}"/lib/modules/*-{lts,stable,edge}/kernel; do
+            if [[ -d "${dir}" ]]; then dir="${dir%/kernel}"; echo "${dir##*-}"; return 0; fi
+        done
+    fi
     if [[ "${KERNEL_TYPE:-lts}" != "edge" ]]; then echo "lts"; return 0; fi
     # The release that is being installed: --resume may run from a newer live system
     local branch
@@ -271,6 +278,53 @@ generate_initramfs() {
     flavor=$(kernel_flavor)
     chroot_exec "kver=\$(basename /lib/modules/*-${flavor} 2>/dev/null); \
         mkinitfs -o /boot/initramfs-${flavor} \${kver:-\$(uname -r)}"
+}
+
+# make_initramfs — The image, from a list of kernel modules made just before
+#
+# The list can be empty after a power cut. That is no error to the tool that makes the
+# image: it leaves the modules out.
+make_initramfs() {
+    local dir
+    for dir in "${MOUNTPOINT}"/lib/modules/*/kernel; do
+        [[ -d "${dir}" ]] || continue
+        dir="${dir%/kernel}"
+        chroot_exec "depmod ${dir##*/}" || return 1
+    done
+    generate_initramfs
+}
+
+# check_initramfs [driver...] — Can the image reach the root filesystem?
+# With the driver has to come what it needs itself: made from an empty list of modules the
+# image can have btrfs.ko, and nothing that btrfs.ko cannot be loaded without.
+check_initramfs() {
+    [[ "${DRY_RUN:-0}" != "1" ]] || return 0
+    local image list need name needs missing="" dir deps builtin
+    local -a drivers=("${FILESYSTEM:-ext4}" "$@")
+    for image in "${MOUNTPOINT}"/boot/initramfs-*; do
+        [[ -f "${image}" ]] || { eerror "There is no initramfs in /boot"; return 1; }
+        list=$(chroot_exec "{ zcat /boot/${image##*/} || zstd -dc /boot/${image##*/}; } | cpio -t" 2>/dev/null) || list=""
+        # Cut off while it was written it is empty, or ends in the middle
+        if [[ -z "${list}" ]]; then eerror "${image##*/} is empty or damaged. The system would not start"; return 1; fi
+        # The kernel starts a script in there, and a script needs a shell
+        if ! grep -E '(^|/)bin/(sh|busybox)$' <<< "${list}" >/dev/null; then eerror "${image##*/} has no shell. The system would not start"; return 1; fi
+        # The kernel this image is for; another one has other modules
+        deps="" builtin=""
+        for dir in "${MOUNTPOINT}"/lib/modules/*-"${image##*/initramfs-}"; do
+            if [[ -s "${dir}/modules.dep" ]]; then deps=$(cat "${dir}/modules.dep"); fi
+            if [[ -s "${dir}/modules.builtin" ]]; then builtin=$(cat "${dir}/modules.builtin"); fi
+        done
+        for need in "${drivers[@]}"; do
+            needs=$(sed -n "/^[^:]*\\/${need}[.]ko[^:\\/]*:/{s/://;p;}" <<< "${deps}" | \
+                tr ' ' '\n' | sed '/^$/d; s|.*/||; s|[.]ko.*||' | sort -u)
+            for name in ${needs:-${need}}; do
+                # In the image, or in the kernel itself
+                if grep -E "/${name}[.]ko" <<< "${list}"$'\n'"${builtin}" >/dev/null; then continue; fi
+                missing+=" ${name}"
+            done
+        done
+        if [[ -n "${missing}" ]]; then eerror "${image##*/} has no driver for:${missing}. The system would not start"; return 1; fi
+    done
 }
 
 kernel_install() {
@@ -325,7 +379,8 @@ kernel_install() {
 
     # The linux-* apk trigger already created one with the default config;
     # this rebuilds it with the features above.
-    try "Generating initramfs" generate_initramfs
+    try "Generating initramfs" make_initramfs
+    try "Checking the initramfs" check_initramfs
 
     einfo "Kernel installed"
 }
@@ -366,15 +421,36 @@ NETEOF" 2>/dev/null || true
 
 # --- Users ---
 
+# _drop_account_leftovers — What a power cut leaves behind useradd and chpasswd
+#
+# They write a new /etc/shadow next to the old one (shadow.cioXXXXXX) and rename it. Cut in
+# between, the finished system would keep a copy with password hashes for good. Nobody else
+# changes accounts in there, so a lock is a leftover, too, and with the number of a living
+# process in it useradd would refuse to work.
+_drop_account_leftovers() {
+    # Ours, from a run that ended between writing the hash and handing it over
+    rm -f "${MOUNTPOINT:?}"/tmp/.pw_hash_*
+    local file left
+    for file in passwd shadow group gshadow subuid subgid; do
+        for left in "${MOUNTPOINT}/etc/${file}".cio?????? "${MOUNTPOINT}/etc/${file}+" "${MOUNTPOINT}/etc/${file}".[0-9]* "${MOUNTPOINT}/etc/${file}.lock"; do
+            # A lock has the number of a process: passwd.4711. passwd.20261230 or shadow.1.bak
+            # is a copy somebody has made.
+            if [[ "${left##*/}" =~ \.[0-9] && ! "${left##*/}" =~ \.[0-9]{1,7}$ ]]; then continue; fi
+            if [[ -f "${left}" || -L "${left}" ]]; then try "Removing ${left}" rm -f "${left}"; fi
+        done
+    done
+}
+
 system_create_users() {
     einfo "Creating users..."
+    _drop_account_leftovers
 
     # Install shadow for full useradd/chpasswd (busybox versions are limited)
     apk_install "Installing shadow" shadow
 
     # Set root password (chpasswd -e avoids exposing hash in process list)
     if [[ -n "${ROOT_PASSWORD_HASH:-}" ]]; then
-        echo "root:${ROOT_PASSWORD_HASH}" > "${MOUNTPOINT}/tmp/.pw_hash_$$"
+        ( umask 077; echo "root:${ROOT_PASSWORD_HASH}" > "${MOUNTPOINT}/tmp/.pw_hash_$$" )
         try "Setting root password" \
             chroot_exec "chpasswd -e < /tmp/.pw_hash_$$ && rm -f /tmp/.pw_hash_$$"
         rm -f "${MOUNTPOINT}/tmp/.pw_hash_$$" 2>/dev/null
@@ -420,14 +496,14 @@ system_create_users() {
         uid=$(chroot_exec "id -u ${USERNAME}" 2>/dev/null) || uid=""
         if [[ "${uid}" =~ ^[0-9]+$ && ${uid} -ge 1000 && ${uid} -lt 60000 ]]; then
             try "Completing user ${USERNAME}" \
-                chroot_exec "usermod -s ${user_shell} -aG ${groups} ${USERNAME} && mkdir -p ${home} && { [ ! -d /etc/skel ] || [ -n \"\$(ls -A ${home})\" ] || cp -a /etc/skel/. ${home}/; } && chown -R ${USERNAME}:\$(id -g ${USERNAME}) ${home} && chmod 700 ${home}"
+                chroot_exec "{ getent group \$(id -g ${USERNAME}) >/dev/null || groupadd -g \$(id -g ${USERNAME}) ${USERNAME}; } && usermod -s ${user_shell} -aG ${groups} ${USERNAME} && mkdir -p ${home} && { [ ! -d /etc/skel ] || [ -n \"\$(ls -A ${home})\" ] || cp -a /etc/skel/. ${home}/; } && chown -R ${USERNAME}:\$(id -g ${USERNAME}) ${home} && chmod 700 ${home}"
         else
             try "Creating user ${USERNAME}" \
                 chroot_exec "useradd -m -G ${groups} -s ${user_shell} ${USERNAME}"
         fi
 
         if [[ -n "${USER_PASSWORD_HASH:-}" ]]; then
-            echo "${USERNAME}:${USER_PASSWORD_HASH}" > "${MOUNTPOINT}/tmp/.pw_hash_$$"
+            ( umask 077; echo "${USERNAME}:${USER_PASSWORD_HASH}" > "${MOUNTPOINT}/tmp/.pw_hash_$$" )
             try "Setting user password" \
                 chroot_exec "chpasswd -e < /tmp/.pw_hash_$$ && rm -f /tmp/.pw_hash_$$"
             rm -f "${MOUNTPOINT}/tmp/.pw_hash_$$" 2>/dev/null
