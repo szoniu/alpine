@@ -34,7 +34,7 @@ assert_eq "nothing works" 1 "$(_net 1 1 curl)"
 echo "=== Tools for the chosen filesystem, before the disk is erased ==="
 # _missing <filesystem> [busybox] — what is installed on a live system that has everything else
 _missing() {
-    ( command() { if [[ "$1" == -v && "$2" == mkfs.@(btrfs|xfs) ]]; then return 1; elif [[ "$1" == -v ]]; then return 0; fi; builtin command "$@"; }
+    ( command() { if [[ "$1" == -v && "$2" == @(mkfs.btrfs|mkfs.xfs|fsfreeze) ]]; then return 1; elif [[ "$1" == -v ]]; then return 0; fi; builtin command "$@"; }
       apk() { echo "$*"; }; _tool() { echo "from util-linux 2.42"; }
       if [[ "${2:-}" == busybox ]]; then _tool() { echo "unrecognized option: version"; return 1; }; fi
       blkid() { _tool; }; lsblk() { _tool; }; mount() { _tool; }; umount() { _tool; }
@@ -43,6 +43,7 @@ _missing() {
 shopt -s extglob
 assert_eq "btrfs" yes "$([[ "$(_missing btrfs)" == *btrfs-progs* ]] && echo yes || echo no)"
 assert_eq "xfs" yes "$([[ "$(_missing xfs)" == *xfsprogs* ]] && echo yes || echo no)"
+assert_eq "…with fsfreeze, or an installation seconds old is only in its journal" yes "$([[ "$(_missing xfs)" == *util-linux-misc* ]] && echo yes || echo no)"
 assert_eq "ext4: nothing to install" "" "$(_missing ext4)"
 assert_eq "--resume: btrfs, the filesystem is not known yet" "add btrfs-progs" "$(_mode=resume _missing "" | sed 's/--no-interactive //')"
 assert_eq "busybox: the real tools, although it has them all" "add blkid lsblk mount umount" "$(_missing ext4 busybox)"
