@@ -176,7 +176,7 @@ ensure_dependencies() {
     case "${FILESYSTEM:-}" in btrfs|xfs) required_tools+=("mkfs.${FILESYSTEM}") ;; esac
     # Without it a fresh installation on xfs is in the journal only, and --resume does not
     # look there (checkpoint_settle). busybox has none.
-    if [[ "${FILESYSTEM:-}" == "xfs" ]]; then required_tools+=(fsfreeze); fi
+    if [[ "${FILESYSTEM:-}" == "xfs" || ( "${MODE:-}" == "resume" && -z "${FILESYSTEM:-}" ) ]]; then required_tools+=(fsfreeze); fi
     # --resume does not know the filesystem yet, and needs btrfs(8) to mount subvolumes
     if [[ "${MODE:-}" == "resume" && -z "${FILESYSTEM:-}" ]]; then required_tools+=("mkfs.btrfs"); fi
 
@@ -414,7 +414,10 @@ checkpoint_set() {
     mkdir -p "${CHECKPOINT_DIR}"
     if [[ "${DRY_RUN:-0}" != "1" ]]; then
         local world="${MOUNTPOINT}/etc/apk/world" copy="${MOUNTPOINT}${WORLD_ON_TARGET}"
-        if [[ -s "${world}" && "${CHECKPOINT_DIR}" == "${MOUNTPOINT}"/* ]]; then cp "${world}" "${copy}.new"; fi
+        # Not one that an earlier run has left half-written. And not at the start of a run:
+        # the list has not been looked at yet.
+        rm -f "${copy}.new"
+        if [[ "${name}" != "preflight" && -s "${world}" && "${CHECKPOINT_DIR}" == "${MOUNTPOINT}"/* ]]; then cp "${world}" "${copy}.new"; fi
         sync -f "${CHECKPOINT_DIR}" 2>/dev/null || sync
         # Renamed when it is on the disk, so there is always a whole one
         if [[ -s "${copy}.new" ]]; then mv -f "${copy}.new" "${copy}"; fi
@@ -422,6 +425,8 @@ checkpoint_set() {
     fi
     touch "${CHECKPOINT_DIR}/${name}"
     checkpoint_settle
+    # What comes now has to have a later time, see _newer_than
+    if [[ "${DRY_RUN:-0}" != "1" && "${CHECKPOINT_DIR}" == "${MOUNTPOINT}"/* ]]; then sleep "${CHECKPOINT_PAUSE:-1}"; fi
     einfo "Checkpoint set: ${name}"
 }
 
@@ -434,12 +439,13 @@ checkpoint_set() {
 checkpoint_settle() {
     [[ "${DRY_RUN:-0}" != "1" ]] || return 0
     sync -f "${CHECKPOINT_DIR}" 2>/dev/null || sync
-    # Only a mounted target: fsfreeze takes any directory and freezes what it lies on.
+    # Only the target with the checkpoints on it, not what an earlier run has left there:
+    # fsfreeze takes any directory and freezes what it lies on.
     # Ctrl+C must not come in between, everything would hang.
     # By the filesystem that is there: in the manual scheme the config can be wrong.
     local fstype
     fstype=$(findmnt -nro FSTYPE "${MOUNTPOINT}" 2>/dev/null | tail -1) || fstype=""
-    if mountpoint -q "${MOUNTPOINT}" 2>/dev/null && [[ "${fstype:-${FILESYSTEM:-}}" == "xfs" ]]; then
+    if [[ "${CHECKPOINT_DIR}" == "${MOUNTPOINT%/}"/* ]] && mountpoint -q "${MOUNTPOINT}" 2>/dev/null && [[ "${fstype:-${FILESYSTEM:-}}" == "xfs" ]]; then
         ( trap '' INT TERM HUP; if fsfreeze -f "${MOUNTPOINT}" 2>/dev/null; then fsfreeze -u "${MOUNTPOINT}"; fi ) || \
             die "Cannot thaw ${MOUNTPOINT}: fsfreeze -u ${MOUNTPOINT}"
     fi
@@ -646,7 +652,7 @@ _infer_from_fstab() {
         # The other btrfs subvolumes
         if [[ "${fstype}" == "btrfs" && "${mpoint}" != "/" && -n "${BTRFS_SUBVOLUMES:-}" && \
               "${opts}" =~ subvol=/?([^,:]+) && "${mpoint}" == /* && "/${mpoint}/" != */../* && "${mpoint}" != *:* ]]; then
-            BTRFS_SUBVOLUMES+=":${BASH_REMATCH[1]}:${mpoint}"
+            BTRFS_SUBVOLUMES+=":${BASH_REMATCH[1]//\\040/ }:${mpoint}"
         fi
 
         # Swap detection by fstype
