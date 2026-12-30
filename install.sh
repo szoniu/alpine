@@ -334,6 +334,8 @@ main() {
             # The scan needs tools the live system may lack; preflight comes too late
             if [[ "${DRY_RUN}" != "1" ]]; then ensure_dependencies || ewarn "Some tools are missing"; fi
             try_resume_from_disk || resume_rc=$?
+            local not_looked_into=""
+            if [[ -n "${RESUME_UNREADABLE}" ]]; then not_looked_into="\n\nNot looked into, cannot be mounted: ${RESUME_UNREADABLE}"; fi
 
             case ${resume_rc} in
                 0)
@@ -349,7 +351,7 @@ main() {
                         fi
                     done
                     dialog_msgbox "Resume: Data Recovered" \
-                        "Found previous installation on ${RESUME_FOUND_PARTITION}.\n\nDisk: ${TARGET_DISK}\nEFI:  ${ESP_PARTITION:-?}\nHost: ${HOSTNAME:-?}\n\nRecovered config and checkpoints:\n\n${completed_list}\nResuming installation..." || true
+                        "Found previous installation on ${RESUME_FOUND_PARTITION}.\n\nDisk: ${TARGET_DISK}\nEFI:  ${ESP_PARTITION:-?}\nHost: ${HOSTNAME:-?}${not_looked_into}\n\nRecovered config and checkpoints:\n\n${completed_list}\nResuming installation..." || true
 
                     screen_progress
                     run_post_install
@@ -361,6 +363,8 @@ main() {
                     infer_config_from_partition "${RESUME_FOUND_PARTITION}" "${RESUME_FOUND_FSTYPE}" || infer_rc=$?
 
                     if [[ ${infer_rc} -eq 0 ]]; then
+                        SWAP_TYPE="${SWAP_TYPE:-zram}"   # not known: what the wizard offers first
+                        export SWAP_TYPE
                         _adopt_found_installation
 
                         local inferred_summary=""
@@ -368,6 +372,7 @@ main() {
                         inferred_summary+="Disk: ${TARGET_DISK:-?}\n"
                         inferred_summary+="Filesystem: ${FILESYSTEM:-?}\n"
                         inferred_summary+="ESP: ${ESP_PARTITION:-?}\n"
+                        inferred_summary+="Swap: ${SWAP_TYPE}\n"
                         [[ -n "${HOSTNAME:-}" ]] && inferred_summary+="Hostname: ${HOSTNAME}\n"
                         [[ -n "${TIMEZONE:-}" ]] && inferred_summary+="Timezone: ${TIMEZONE}\n"
                         [[ -n "${BOOTLOADER_TYPE:-}" ]] && inferred_summary+="Bootloader: ${BOOTLOADER_TYPE}\n"
@@ -381,13 +386,13 @@ main() {
                         done
 
                         dialog_msgbox "Resume: Config Inferred" \
-                            "Found checkpoints on ${RESUME_FOUND_PARTITION} (no config file).\n\nInferred configuration:\n${inferred_summary}\nCompleted phases:\n${completed_list}\nResuming installation..." || true
+                            "Found checkpoints on ${RESUME_FOUND_PARTITION} (no config file).${not_looked_into}\n\nInferred configuration:\n${inferred_summary}\nCompleted phases:\n${completed_list}\nResuming installation..." || true
 
                         screen_progress
                         run_post_install
                     else
                         dialog_msgbox "Resume: Partial Recovery" \
-                            "Found checkpoints on ${RESUME_FOUND_PARTITION} but could not fully infer configuration.\n\nSome fields have been pre-filled from the installed system.\nPlease complete the wizard. Completed phases will be skipped automatically." || true
+                            "Found checkpoints on ${RESUME_FOUND_PARTITION} but could not fully infer configuration.\n\nSome fields have been pre-filled from the installed system.\nPlease complete the wizard. Completed phases will be skipped automatically.${not_looked_into}" || true
 
                         run_configuration_wizard
                         screen_progress
