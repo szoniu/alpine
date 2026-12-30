@@ -165,6 +165,9 @@ Takze dostepne jako dodatkowy compositor z extra_packages.sh (ENABLE_NIRI flag).
 
 Third TUI backend alongside `dialog` and `whiptail`. Static binary bundled as `data/gum.tar.gz` (gum v0.17.0, ~4.5 MB). Zero network dependencies.
 
+- `_extract_bundled_gum()` extracts to a new `mktemp -d` directory of this run, `remove_bundled_gum` deletes it on exit. Never a fixed path under `/tmp`: root would run what another user put there (void#47)
+- It is called by the shell function `gum()`, `PATH` stays as it was: anybody can read the name of the directory, and in the chroot or once it is deleted that name is free, so a directory made under it would come first for every command
+- The copy in `/usr/local/bin` of the installed system (`system_finalize`) always comes out of `data/gum.tar.gz`, never from a file found under `/tmp`
 - Detection priority: gum > dialog > whiptail. Opt-out: `GUM_BACKEND=0`
 - Desc→tag mapping via parallel arrays (gum 0.17.0 `--label-delimiter` is broken)
 - Phantom ESC detection: `EPOCHREALTIME` with 150ms threshold, 3 retries then text fallback
