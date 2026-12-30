@@ -399,8 +399,24 @@ NETEOF" 2>/dev/null || true
 
 # --- Users ---
 
+# _drop_account_leftovers — What a power cut leaves behind useradd and chpasswd
+#
+# They write a new /etc/shadow next to the old one (shadow.cioXXXXXX) and rename it. Cut in
+# between, the finished system would keep a copy with password hashes for good. Nobody else
+# changes accounts in there, so a lock is a leftover, too, and with the number of a living
+# process in it useradd would refuse to work.
+_drop_account_leftovers() {
+    local file left
+    for file in passwd shadow group gshadow subuid subgid; do
+        for left in "${MOUNTPOINT}/etc/${file}".cio?????? "${MOUNTPOINT}/etc/${file}+" "${MOUNTPOINT}/etc/${file}".[0-9]* "${MOUNTPOINT}/etc/${file}.lock"; do
+            if [[ -e "${left}" || -L "${left}" ]]; then try "Removing ${left}" rm -f "${left}"; fi
+        done
+    done
+}
+
 system_create_users() {
     einfo "Creating users..."
+    _drop_account_leftovers
 
     # Install shadow for full useradd/chpasswd (busybox versions are limited)
     apk_install "Installing shadow" shadow
@@ -453,7 +469,7 @@ system_create_users() {
         uid=$(chroot_exec "id -u ${USERNAME}" 2>/dev/null) || uid=""
         if [[ "${uid}" =~ ^[0-9]+$ && ${uid} -ge 1000 && ${uid} -lt 60000 ]]; then
             try "Completing user ${USERNAME}" \
-                chroot_exec "usermod -s ${user_shell} -aG ${groups} ${USERNAME} && mkdir -p ${home} && { [ ! -d /etc/skel ] || [ -n \"\$(ls -A ${home})\" ] || cp -a /etc/skel/. ${home}/; } && chown -R ${USERNAME}:\$(id -g ${USERNAME}) ${home} && chmod 700 ${home}"
+                chroot_exec "{ getent group \$(id -g ${USERNAME}) >/dev/null || groupadd -g \$(id -g ${USERNAME}) ${USERNAME}; } && usermod -s ${user_shell} -aG ${groups} ${USERNAME} && mkdir -p ${home} && { [ ! -d /etc/skel ] || [ -n \"\$(ls -A ${home})\" ] || cp -a /etc/skel/. ${home}/; } && chown -R ${USERNAME}:\$(id -g ${USERNAME}) ${home} && chmod 700 ${home}"
         else
             try "Creating user ${USERNAME}" \
                 chroot_exec "useradd -m -G ${groups} -s ${user_shell} ${USERNAME}"
