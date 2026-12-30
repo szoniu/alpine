@@ -52,6 +52,9 @@ _umpc_install_alc287_unmute() {
     # The script itself — runs amixer commands. Card index 0 is the usual
     # internal HDA on these devices. Tolerate failure if the control names
     # differ on this specific codec revision.
+    # A fresh Alpine has no /usr/local/sbin: without this the installation ended here,
+    # before finalize, with no message at all
+    chroot_exec "mkdir -p /usr/local/sbin"
     chroot_exec "cat > /usr/local/sbin/alc287-unmute << 'SCRIPTEOF'
 #!/bin/sh
 # alc287-unmute — Disable ALC287 Auto-Mute Mode and unmute Master/Speaker.
