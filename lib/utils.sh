@@ -317,6 +317,9 @@ sync_clock() {
     fi
 }
 
+# has_terminal — Is there anybody to ask? The terminal and not stdin: the dialogs read from it
+has_terminal() { { : < /dev/tty; } 2>/dev/null; }
+
 # has_network — ping first, then HTTPS: many networks drop ICMP, and virtual machines too
 has_network() {
     ping -c 1 -W 3 alpinelinux.org &>/dev/null && return 0
