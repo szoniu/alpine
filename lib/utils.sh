@@ -328,7 +328,14 @@ has_terminal() { { : < /dev/tty; } 2>/dev/null; }
 has_network() {
     ping -c 1 -W 3 alpinelinux.org &>/dev/null && return 0
     ping -c 1 -W 3 google.com &>/dev/null && return 0
-    timeout 8 bash -c 'exec 3<>/dev/tcp/dl-cdn.alpinelinux.org/443' &>/dev/null
+    timeout 8 bash -c 'exec 3<>/dev/tcp/dl-cdn.alpinelinux.org/443' &>/dev/null && return 0
+    # With a proxy as the only way out neither gets through, and what downloads does
+    [[ -n "${https_proxy:-${HTTPS_PROXY:-}}" ]] || return 1
+    if command -v curl &>/dev/null; then
+        curl -fsSL --max-time 5 -o /dev/null https://dl-cdn.alpinelinux.org/alpine/ &>/dev/null
+    else
+        wget -q -T 5 -O /dev/null https://dl-cdn.alpinelinux.org/alpine/ &>/dev/null
+    fi
 }
 
 # mount_untouched <partition> <fstype> <dir> [option] — Look at a filesystem of
