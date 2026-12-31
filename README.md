@@ -29,6 +29,8 @@ Na Windows: [Rufus](https://rufus.ie) lub [balenaEtcher](https://etcher.balena.i
 - Boot z USB w trybie **UEFI**
 - Login: `root` (bez hasla)
 
+**Masz na tym komputerze innego Linuksa?** Wyłącz go normalnie, nie usypiaj na dysk (hibernacja), zanim uruchomisz nośnik Alpine. Nośnik, szukając samego siebie, montuje przy starcie cudze partycje i odtwarza ich dziennik, czyli na nich zapisuje. Uśpiony system po wybudzeniu może przez to uszkodzić swoje pliki (zmierzone na ext4, Alpine 3.25.1). Instalator nie ma na to wpływu, bo dzieje się to, zanim ruszy. Zainstalowany Alpine tego nie robi.
+
 ### 3. Polacz sie z internetem
 
 #### Kabel LAN
