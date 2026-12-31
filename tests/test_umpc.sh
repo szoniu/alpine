@@ -188,4 +188,29 @@ rec_not "no SDDM rotation for landscape" 'CHROOT: cat > /usr/share/sddm/scripts/
 rec_not "no ALC287 for Win 4"            'CHROOT: cat > /usr/local/sbin/alc287-unmute'
 rec_has "still writes GPD fan note"      'CHROOT: cat >> /root/POST-INSTALL-NOTES.txt'
 
+echo ""
+echo "=== Test: the files land in a system laid out like a fresh Alpine ==="
+# alpine-baselayout has bin, lib and share in /usr/local, and no sbin. The commands run
+# here for real, only inside a directory of the test.
+SYSROOT="$(mktemp -d)"
+mkdir -p "${SYSROOT}"/{etc,root} "${SYSROOT}"/usr/local/{bin,lib,share}
+_laid_out() (
+    set -e
+    chroot_exec() {
+        local cmd="$*"
+        cmd="${cmd//\/usr\/local/${SYSROOT}/usr/local}"; cmd="${cmd//\/etc\/local.d/${SYSROOT}/etc/local.d}"
+        cmd="${cmd//\/root/${SYSROOT}/root}"
+        case "${cmd}" in rc-update*) return 0 ;; esac
+        /bin/sh -c "${cmd}"
+    }
+    UMPC_DETECTED=1; UMPC_VENDOR="GPD"; UMPC_MODEL="Pocket 4"; UMPC_FBCON_ROTATE="0"
+    UMPC_PANEL_ORIENTATION=""; UMPC_ALC287_QUIRK=1; UMPC_GPD_FAN=1
+    umpc_apply_quirks
+    echo "went through"
+)
+assert_eq "the phase gets to its end" "went through" "$(_laid_out 2>/dev/null | tail -1)"
+assert_eq "the script is there and can be run" "yes" "$([[ -x "${SYSROOT}/usr/local/sbin/alc287-unmute" ]] && echo yes || echo no)"
+assert_eq "so is its start hook" "yes" "$([[ -x "${SYSROOT}/etc/local.d/alc287-unmute.start" ]] && echo yes || echo no)"
+rm -rf "${SYSROOT}"
+
 harness_report
