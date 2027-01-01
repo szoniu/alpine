@@ -213,7 +213,7 @@ ALPINE_MIRROR
 
 ## Kreator, btrfs i dysk — pułapki
 
-- **Wpis w tablicy partycji jest ucinany dopiero, gdy system plikow naprawde sie zmniejszyl** (void#47): `disk_plan_shrink` odczytuje rozmiar po kazdym zmniejszeniu, nieudanego kroku planu dysku nie da sie pominac (`TRY_NO_CONTINUE=1` w `try`), a btrfs dostaje numer urzadzenia (`<devid>:<rozmiar>`), bo sam rozmiar dotyczy pierwszego, czyli byc moze innego dysku.
+- **Wpis w tablicy partycji jest ucinany dopiero, gdy system plikow naprawde sie zmniejszyl** (void#47): `disk_plan_shrink` odczytuje rozmiar po kazdym zmniejszeniu, nieudanego kroku zmniejszania nie da sie pominac (`DISK_CRITICAL`, `TRY_NO_CONTINUE=1` w `try`), a btrfs dostaje numer urzadzenia (`<devid>:<rozmiar>`), bo sam rozmiar dotyczy pierwszego, czyli byc moze innego dysku.
 - **Zmniejszac wolno tylko partycje wybranego dysku** (`_partition_number`): `/dev/md2` i `vg-root2` tez koncza sie cyfra, a ucieta zostalaby partycja 2.
 - **Przeskok presetu staje na `screen_user_config`**, gdy brakuje czegoś z `ACCOUNT_VARS` (`lib/constants.sh`), a potem idzie na podsumowanie. Wstecz z tego ekranu kończy przeskok.
 - **Droga wstecz omija `screen_preset_save`** (`run_wizard`): „No” wracało tam na podsumowanie z błędami. Samo Esc nie wystarcza, bo whiptail 0.52.24 go nie obsługuje. Kody `dialog_yesno`: „No” 1, Esc 128 (gum) albo 255 (dialog).
