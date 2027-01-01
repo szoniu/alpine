@@ -16,7 +16,7 @@ mountpoint() { return 0; }
 echo "=== Encrypted btrfs ==="
 rec_reset
 KERNEL_TYPE=lts FILESYSTEM=btrfs LUKS_ENABLED=yes LUKS_PARTITION=/dev/vdz2 PARTITION_SCHEME=auto bootloader_install
-rec_has "the initramfs is told what to open and under which name" '^GRUB_CMDLINE_LINUX="cryptroot=UUID=luks-uuid cryptdm=cryptroot root=/dev/mapper/cryptroot"$'
+rec_has "the initramfs is told what to open and under which name" '^GRUB_CMDLINE_LINUX="cryptroot=UUID=luks-uuid cryptdm=cryptroot root=/dev/mapper/cryptroot noresume"$'
 rec_has "…and which filesystem is inside" 'quiet modules=[^ ]*,btrfs rootfstype=btrfs'
 rec_has "grub-install needs efibootmgr" 'APK: .*efibootmgr'
 rec_has "the initramfs is for the installed kernel" 'mkinitfs -o /boot/initramfs-lts'
