@@ -277,11 +277,16 @@ run_configuration_wizard() {
 run_post_install() {
     einfo "=== Post-installation ==="
 
+    # Both before unmounting: the list lies on the disk of the new system
+    local left_out
+    left_out=$(left_out_note)
+    skipped_steps_report || true
+
     chroot_teardown
     unmount_filesystems
 
     dialog_msgbox "Installation Complete" \
-        "Alpine Linux has been successfully installed!\n\n\
+        "Alpine Linux has been successfully installed!${left_out}\n\n\
 You can now reboot into your new system.\n\n\
 Remember to remove the installation media.\n\n\
 Log file saved to: ${LOG_FILE}"
@@ -474,6 +479,10 @@ main() {
                         screen_progress
                         run_post_install
                     else
+                        # Nobody is there to fill in the wizard
+                        if [[ "${NON_INTERACTIVE:-0}" == "1" ]]; then
+                            die "Found an interrupted installation on ${RESUME_FOUND_PARTITION}, but not all of its settings, and --non-interactive leaves nobody to ask. ${RESUME_CHANGED:-Nothing was changed.} Run ./install.sh --resume without it."
+                        fi
                         dialog_msgbox "Resume: Partial Recovery" \
                             "Found checkpoints on ${RESUME_FOUND_PARTITION} but could not fully infer configuration.\n\nSome fields have been pre-filled from the installed system.\nPlease complete the wizard. Completed phases will be skipped automatically.${not_looked_into}" || true
 
