@@ -37,7 +37,7 @@ lib/
 ├── dialog.sh           — Wrapper gum/dialog/whiptail, primitives, wizard runner, bundled gum extraction
 ├── config.sh           — config_save/load/set/get/dump/diff (${VAR@Q}), validate_config()
 ├── hardware.sh         — detect_cpu/gpu(multi-GPU/hybrid)/disks/esp/installed_oses, detect_asus_rog, detect_bluetooth/fingerprint/thunderbolt/sensors/webcam/wwan, serialize/deserialize_detected_oses, get_hardware_summary()
-├── disk.sh             — Dwufazowe: plan -> execute, mount/unmount, LUKS, shrink helpers (disk_plan_shrink via parted)
+├── disk.sh             — Dwufazowe: plan -> execute, mount/unmount, LUKS, shrink helpers (disk_plan_shrink via sfdisk -N)
 ├── bootstrap.sh        — apk --root --initdb, apk_install, apk_update, enable_community_repo, enable_testing_repo
 ├── chroot.sh           — Manual bind mounts, plain chroot, DNS copy
 ├── system.sh           — timezone, hostname, keymap, fstab, mkinitfs, networking (NetworkManager+OpenRC), users (shadow+doas), finalize (OpenRC services)
@@ -213,6 +213,8 @@ ALPINE_MIRROR
 
 ## Kreator, btrfs i dysk — pułapki
 
+- **Wpis w tablicy partycji jest ucinany dopiero, gdy system plikow naprawde sie zmniejszyl** (void#47): `disk_plan_shrink` odczytuje rozmiar po kazdym zmniejszeniu, nieudanego kroku planu dysku nie da sie pominac (`TRY_NO_CONTINUE=1` w `try`), a btrfs dostaje numer urzadzenia (`<devid>:<rozmiar>`), bo sam rozmiar dotyczy pierwszego, czyli byc moze innego dysku.
+- **Zmniejszac wolno tylko partycje wybranego dysku** (`_partition_number`): `/dev/md2` i `vg-root2` tez koncza sie cyfra, a ucieta zostalaby partycja 2.
 - **Przeskok presetu staje na `screen_user_config`**, gdy brakuje czegoś z `ACCOUNT_VARS` (`lib/constants.sh`), a potem idzie na podsumowanie. Wstecz z tego ekranu kończy przeskok.
 - **Droga wstecz omija `screen_preset_save`** (`run_wizard`): „No” wracało tam na podsumowanie z błędami. Samo Esc nie wystarcza, bo whiptail 0.52.24 go nie obsługuje. Kody `dialog_yesno`: „No” 1, Esc 128 (gum) albo 255 (dialog).
 - **Ekran nie może zgubić wartości z presetu:** zaznaczenia i podpowiedzi bierz ze zmiennej, nie ze stałej.
