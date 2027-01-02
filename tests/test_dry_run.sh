@@ -59,6 +59,11 @@ assert_eq "an encrypted one says what would be written" 1 "$(grep -c 'Would gene
 assert_eq "nobody says that a system was installed" 0 "$(cat "${T}"/*/said | grep -ci 'successfully installed\|Installed gum')"
 assert_eq "…the last message is that it was a dry run" 1 "$(grep -c 'Dry Run Finished' "${T}/ext4/said")"
 
+# A message counts as read there and a menu as "back": it went round between two screens for ever
+rc=0; mkdir "${T}/wizard"
+TMPDIR="${T}/wizard" LOG_FILE="${T}/wizard.log" setsid -w timeout 10 bash "${SCRIPT_DIR}/install.sh" --dry-run < /dev/null > "${T}/wizard.said" 2>&1 || rc=$?
+assert_eq "the wizard without a terminal: stops and says why" "1 1" "${rc} $(grep -c 'The wizard needs a terminal' "${T}/wizard.said")"
+
 echo ""
 echo "=== Results ==="
 echo "Passed: ${PASS}"

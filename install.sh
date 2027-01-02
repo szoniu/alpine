@@ -240,6 +240,7 @@ fi
 # --- Main functions ---
 
 run_configuration_wizard() {
+    has_terminal || die "The wizard needs a terminal. Over ssh: ssh -t. To install from a file: ./install.sh --install --config FILE"
     init_dialog
     if [[ "${MODE}" == "resume" ]]; then resume_remember; fi
 
