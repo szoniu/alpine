@@ -280,6 +280,12 @@ screen_progress() {
     # may be written by hand, come from another computer, or from a disk that was moved
     detect_umpc
 
+    # Nobody can be asked then, and the headers below have no screen to go to
+    if [[ "${NON_INTERACTIVE:-0}" != "1" ]] && ! has_terminal; then
+        ewarn "There is no terminal, so nobody can be asked: going on as with --non-interactive"
+        NON_INTERACTIVE=1
+    fi
+
     if [[ "${_KEEP_DISK}" == "1" && "${DRY_RUN:-0}" != "1" ]]; then
         # An encrypted root has to be unlocked first. Failing here (a mistyped
         # passphrase) must STOP: going on, the disks phase would format the

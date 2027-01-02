@@ -31,7 +31,7 @@ _dry() {
     cp "${d}/config" "${d}/before"
     # A session of its own has no terminal, whoever runs the test
     PATH="${T}/bin:${PATH}" TERM=dumb TMPDIR="${d}/tmp" LOG_FILE="${d}/run.log" \
-        setsid -w timeout 60 bash "${SCRIPT_DIR}/install.sh" --dry-run --install --config "${d}/config" --non-interactive < /dev/null > "${d}/said" 2>&1 || rc=$?
+        setsid -w timeout 60 bash "${SCRIPT_DIR}/install.sh" --dry-run --install --config "${d}/config" ${UNATTENDED---non-interactive} < /dev/null > "${d}/said" 2>&1 || rc=$?
     echo "${rc} $(grep -c 'Checkpoint set: finalize' "${d}/said") $([[ "$(cat "${d}/config")" == "$(cat "${d}/before")" ]] && echo same || echo changed) $(find "${d}/tmp" -mindepth 1 | wc -l | tr -d ' ')"
 }
 DUAL=(PARTITION_SCHEME=dual-boot ESP_PARTITION=/dev/zz1 ESP_REUSE=yes)
@@ -58,6 +58,9 @@ assert_eq "no program that changes anything was called" "" "$(grep -v -- "--vers
 assert_eq "an encrypted one says what would be written" 1 "$(grep -c 'Would generate crypttab' "${T}/luks/said")"
 assert_eq "nobody says that a system was installed" 0 "$(cat "${T}"/*/said | grep -ci 'successfully installed\|Installed gum')"
 assert_eq "…the last message is that it was a dry run" 1 "$(grep -c 'Dry Run Finished' "${T}/ext4/said")"
+
+assert_eq "without --non-interactive, and there is no terminal: the same" "0 1 same 0" "$(UNATTENDED="" _dry no-flag)"
+assert_eq "…and it says so" 1 "$(grep -c 'going on as with --non-interactive' "${T}/no-flag/said")"
 
 # A message counts as read there and a menu as "back": it went round between two screens for ever
 rc=0; mkdir "${T}/wizard"

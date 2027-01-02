@@ -84,7 +84,7 @@ _go() {
             for c in ${HAS:-}; do touch "${d}${CHECKPOINT_DIR_SUFFIX}/${c}"; done; [[ -z "${OS:-}" ]] || { mkdir -p "${d}/${OS%/*}"; ln -s /gone "${d}/${OS}"; }; "${@:3}" "${d}"; }
         dialog_inputbox() { echo "${TYPED:-}"; }
         journal_knows_more() { [[ -n "${DIRTY:-}" ]]; }; fstype_on() { echo "${2:-}"; }
-        detect_umpc() { UMPC_DETECTED="${COMPUTER:-0}"; }
+        detect_umpc() { UMPC_DETECTED="${COMPUTER:-0}"; }; has_terminal() { :; }
         preflight_checks() { :; }
         bootstrap_install() { _t bootstrap; }; chroot_setup() { :; }; copy_installer_to_chroot() { :; }
         for v in apk_update kernel_install generate_fstab generate_crypttab system_set_locale system_set_timezone \
