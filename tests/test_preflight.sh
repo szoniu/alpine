@@ -20,7 +20,7 @@ _missing() {
     ( command() { if [[ "$1" == -v && "$2" == @(mkfs.btrfs|mkfs.xfs|fsfreeze) ]]; then return 1; elif [[ "$1" == -v ]]; then return 0; fi; builtin command "$@"; }
       apk() { echo "$*"; }; _tool() { echo "from util-linux 2.42"; }
       if [[ "${2:-}" == busybox ]]; then _tool() { echo "unrecognized option: version"; return 1; }; fi
-      blkid() { _tool; }; lsblk() { _tool; }; mount() { _tool; }; umount() { _tool; }
+      blkid() { if [[ $# -eq 0 ]]; then echo "/dev/x2: UUID=\"1\" TYPE=\"${ON_DISK:-ext4}\""; else _tool; fi; }; lsblk() { _tool; }; mount() { _tool; }; umount() { _tool; }
       LUKS_ENABLED=no MODE="${_mode:-install}" FILESYSTEM="$1" ensure_dependencies 2>/dev/null | grep '^add' || true )
 }
 shopt -s extglob
@@ -29,6 +29,10 @@ assert_eq "xfs" yes "$([[ "$(_missing xfs)" == *xfsprogs* ]] && echo yes || echo
 assert_eq "…with fsfreeze, or an installation seconds old is only in its journal" yes "$([[ "$(_missing xfs)" == *util-linux-misc* ]] && echo yes || echo no)"
 assert_eq "ext4: nothing to install" "" "$(_missing ext4)"
 assert_eq "--resume: btrfs, the filesystem is not known yet" "add util-linux-misc btrfs-progs" "$(_mode=resume _missing "" | sed 's/--no-interactive //')"
+# Without btrfs(8) the list of subvolumes cannot be read, and a disk with photos was "unreadable"
+assert_eq "the wizard, a btrfs on some disk: what it takes to look into it" "add btrfs-progs" "$(_mode=full ON_DISK=btrfs _missing "" | sed 's/--no-interactive //')"
+assert_eq "…the same with the filesystem chosen already: the neighbours are looked at all the same" "add btrfs-progs" "$(ON_DISK=btrfs _missing ext4 | sed 's/--no-interactive //')"
+assert_eq "…no btrfs anywhere: nothing" "" "$(_mode=full ON_DISK=ext4 _missing "")"
 assert_eq "busybox: the real tools, although it has them all" "add blkid lsblk mount umount" "$(_missing ext4 busybox)"
 _resume_tools() (
     command() { [[ "$1" != -v || "$2" != cryptsetup ]] || return 1; [[ "$1" == -v ]] || builtin command "$@"; }
