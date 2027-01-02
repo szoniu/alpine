@@ -208,7 +208,7 @@ ensure_dependencies() {
     # them the wizard left it out without a word, and --install stopped at "command not found".
     local to_shrink=""
     if [[ -n "${SHRINK_PARTITION:-}" ]]; then to_shrink="TYPE=\"${SHRINK_PARTITION_FSTYPE:-}\""
-    elif [[ "${MODE:-}" == "full" ]]; then to_shrink=$(blkid 2>/dev/null) || to_shrink=""; fi
+    elif [[ "${MODE:-}" == "full" && -z "${PARTITION_SCHEME:-}" ]]; then to_shrink=$(blkid 2>/dev/null) || to_shrink=""; fi
     if [[ "${to_shrink}" == *'TYPE="ext4"'* ]]; then required_tools+=(resize2fs); fi
     if [[ "${to_shrink}" == *'TYPE="ntfs"'* ]]; then required_tools+=(ntfsresize); fi
     if [[ "${to_shrink}" == *'TYPE="btrfs"'* ]]; then required_tools+=(mkfs.btrfs); fi
