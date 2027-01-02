@@ -127,6 +127,8 @@ GRUBEOF"
         # read /etc/crypttab
         local luks_uuid
         luks_uuid=$(get_uuid "${LUKS_PARTITION:-}") || luks_uuid=""
+        # A dry run has made no container
+        if [[ -z "${luks_uuid}" && "${DRY_RUN:-0}" == "1" ]]; then luks_uuid="uuid-of-the-encrypted-partition"; fi
         [[ -n "${luks_uuid}" ]] || die "No UUID on the encrypted partition ${LUKS_PARTITION:-?} — the system could not be started"
         chroot_exec "cat >> /etc/default/grub << 'GRUBEOF'
 
