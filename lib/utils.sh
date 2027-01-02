@@ -153,6 +153,7 @@ _tool_to_pkg() {
         ntfsresize) echo "ntfs-3g-progs" ;;
         sfdisk)     echo "sfdisk" ;;
         partprobe)  echo "parted" ;;
+        partx)      echo "partx" ;;
         blkid)      echo "blkid" ;;
         lsblk)      echo "lsblk" ;;
         findmnt)    echo "findmnt" ;;
@@ -179,6 +180,7 @@ ensure_dependencies() {
         mkfs.vfat
         sfdisk
         partprobe
+        partx        # the only one that works while something on the disk is in use
         blkid
         lsblk
         findmnt

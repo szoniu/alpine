@@ -17,7 +17,7 @@ assert_eq() {
 echo "=== Tools for the chosen filesystem, before the disk is erased ==="
 # _missing <filesystem> [busybox] — what is installed on a live system that has everything else
 _missing() {
-    ( command() { if [[ "$1" == -v && "$2" == @(mkfs.btrfs|mkfs.xfs|fsfreeze|resize2fs|ntfsresize) ]]; then return 1; elif [[ "$1" == -v ]]; then return 0; fi; builtin command "$@"; }
+    ( command() { if [[ "$1" == -v && -n "${GONE:-}" && "$2" == "${GONE}" ]]; then return 1; elif [[ "$1" == -v && "$2" == @(mkfs.btrfs|mkfs.xfs|fsfreeze|resize2fs|ntfsresize) ]]; then return 1; elif [[ "$1" == -v ]]; then return 0; fi; builtin command "$@"; }
       apk() { echo "$*"; }; _tool() { echo "from util-linux 2.42"; }
       if [[ "${2:-}" == busybox ]]; then _tool() { echo "unrecognized option: version"; return 1; }; fi
       blkid() { if [[ $# -eq 0 ]]; then echo "/dev/x2: UUID=\"1\" TYPE=\"${ON_DISK:-swap}\""; else _tool; fi; }; lsblk() { _tool; }; mount() { _tool; }; umount() { _tool; }
@@ -39,6 +39,9 @@ assert_eq "a file that says what to shrink" "add e2fsprogs-extra" "$(SHRINK_PART
 assert_eq "…NTFS" "add ntfs-3g-progs" "$(SHRINK_PARTITION=/dev/x2 SHRINK_PARTITION_FSTYPE=ntfs _missing ext4 | _add)"
 assert_eq "…btrfs" "add btrfs-progs" "$(SHRINK_PARTITION=/dev/x2 SHRINK_PARTITION_FSTYPE=btrfs _missing ext4 | _add)"
 assert_eq "…nothing to shrink: nothing" "" "$(ON_DISK=ext4 _missing ext4 | _add)"
+# With anything on the disk in use (an open LUKS container, a mounted EFI partition) the kernel refuses the new
+# table as a whole, and only partx adds the partition. The medium has none: "New partition did not appear".
+assert_eq "partx, always" "add partx" "$(GONE=partx _missing ext4 | _add)"
 assert_eq "busybox: the real tools, although it has them all" "add blkid lsblk mount umount" "$(_missing ext4 busybox)"
 _resume_tools() (
     command() { [[ "$1" != -v || "$2" != cryptsetup ]] || return 1; [[ "$1" == -v ]] || builtin command "$@"; }
