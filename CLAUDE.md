@@ -215,6 +215,8 @@ ALPINE_MIRROR
 
 ## Kreator, btrfs i dysk — pułapki
 
+- **`mount` pyta udev, co jest na partycji** (util-linux 2.42): zaraz po `mkfs` na partycji, ktora udev znal jako pusta, konczyl sie "wrong fs type",
+  12 razy na 12 na nosniku NixOS (02.01.2027, ext4 i xfs). Dlatego `disk_execute_plan` konczy sie `udevadm settle`.
 - **Wpis w tablicy partycji jest ucinany dopiero, gdy system plikow naprawde sie zmniejszyl** (void#47): `disk_plan_shrink` odczytuje rozmiar po kazdym zmniejszeniu, nieudanego kroku zmniejszania nie da sie pominac (`DISK_CRITICAL`, `TRY_NO_CONTINUE=1` w `try`), a btrfs dostaje numer urzadzenia (`<devid>:<rozmiar>`), bo sam rozmiar dotyczy pierwszego, czyli byc moze innego dysku.
 - **Zmniejszac wolno tylko partycje wybranego dysku** (`_partition_number`): `/dev/md2` i `vg-root2` tez koncza sie cyfra, a ucieta zostalaby partycja 2.
 - **Przeskok presetu staje na `screen_user_config`**, gdy brakuje czegoś z `ACCOUNT_VARS` (`lib/constants.sh`), a potem idzie na podsumowanie. Wstecz z tego ekranu kończy przeskok.
