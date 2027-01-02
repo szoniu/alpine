@@ -332,7 +332,9 @@ _missing_from_database() {
         name="${name%%[<>=~@]*}"
         # "!name" must not be there, "cmd:name" is no name of a package
         [[ -n "${name}" && "${name}" != "!"* && "${name}" != *:* ]] || continue
-        if [[ "${installed}" != *$'\n'"${name}"$'\n'* ]]; then echo "${name}"; fi
+        if [[ "${installed}" == *$'\n'"${name}"$'\n'* ]]; then continue; fi
+        # Another package may bring that name, as eudev does with udev: only apk knows
+        if ! _target_apk info -e "${name}" >/dev/null 2>&1; then echo "${name}"; fi
     done < "${MOUNTPOINT}/etc/apk/world"
 }
 

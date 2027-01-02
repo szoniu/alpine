@@ -240,6 +240,11 @@ fi
 # --- Main functions ---
 
 run_configuration_wizard() {
+    if ! has_terminal; then
+        # --install would begin anew what --resume wants to finish
+        if [[ "${MODE}" == "resume" ]]; then die "The wizard needs a terminal. Over ssh: ssh -t. Nothing was changed, run --resume again there."; fi
+        die "The wizard needs a terminal. Over ssh: ssh -t. To install from a file: ./install.sh --install --config FILE"
+    fi
     init_dialog
     if [[ "${MODE}" == "resume" ]]; then resume_remember; fi
 
@@ -285,19 +290,22 @@ run_post_install() {
     chroot_teardown
     unmount_filesystems
 
+    if [[ "${DRY_RUN}" == "1" ]]; then
+        dialog_msgbox "Dry Run Finished" \
+            "Nothing was installed and no disk was changed.\n\nWhat would have been done: ${LOG_FILE}" || true
+        return 0
+    fi
+
+    # Esc on this window is no error
     dialog_msgbox "Installation Complete" \
         "Alpine Linux has been successfully installed!${left_out}\n\n\
 You can now reboot into your new system.\n\n\
 Remember to remove the installation media.\n\n\
-Log file saved to: ${LOG_FILE}"
+Log file saved to: ${LOG_FILE}" || true
 
-    if dialog_yesno "Reboot" "Would you like to reboot now?"; then
+    if [[ "${NON_INTERACTIVE:-0}" != "1" ]] && has_terminal && dialog_yesno "Reboot" "Would you like to reboot now?"; then
         einfo "Rebooting..."
-        if [[ "${DRY_RUN}" != "1" ]]; then
-            reboot
-        else
-            einfo "[DRY-RUN] Would reboot now"
-        fi
+        reboot
     else
         einfo "You can reboot manually when ready."
         einfo "Log file: ${LOG_FILE}"
@@ -385,6 +393,11 @@ main() {
     einfo "========================================="
     einfo "Mode: ${MODE}"
     [[ "${DRY_RUN}" == "1" ]] && ewarn "DRY-RUN mode enabled"
+    # Nobody can be asked then, and the headers of the phases have no screen to go to
+    if [[ "${NON_INTERACTIVE}" != "1" && ( "${MODE}" == "install" || "${MODE}" == "resume" ) ]] && ! has_terminal; then
+        ewarn "There is no terminal, so nobody can be asked: going on as with --non-interactive"
+        NON_INTERACTIVE=1
+    fi
 
     load_filesystem_modules
 

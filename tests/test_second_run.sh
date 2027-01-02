@@ -24,7 +24,8 @@ assert_eq() {
 mkdir -p "${T}/bin" "${T}/tmp" "${T}/cp" "${T}/target"
 # The first installer has its chroot mounted, and nothing here may unmount it
 printf '#!/bin/sh\nexit 0\n' > "${T}/bin/mountpoint"
-printf '#!/bin/sh\necho "$*" >> "%s/umount.log"\n' "${T}" > "${T}/bin/umount"
+# Asked for its version, whether it is the one of busybox, it unmounts nothing
+printf '#!/bin/sh\n[ "$*" = --version ] || echo "$*" >> "%s/umount.log"\n' "${T}" > "${T}/bin/umount"
 # --resume must not look at the disks of the machine the test runs on
 printf '#!/bin/sh\nexit 0\n' > "${T}/bin/lsblk"
 chmod +x "${T}/bin/"*

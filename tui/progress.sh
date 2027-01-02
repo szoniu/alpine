@@ -276,6 +276,10 @@ screen_progress() {
     _KEEP_DISK=0
     if [[ "${MODE:-}" == "resume" ]]; then _KEEP_DISK=1; fi
 
+    # Whether the panel is mounted sideways is a matter of this computer, not of the file: that
+    # may be written by hand, come from another computer, or from a disk that was moved
+    detect_umpc
+
     if [[ "${_KEEP_DISK}" == "1" && "${DRY_RUN:-0}" != "1" ]]; then
         # An encrypted root has to be unlocked first. Failing here (a mistyped
         # passphrase) must STOP: going on, the disks phase would format the
@@ -359,12 +363,6 @@ screen_progress() {
     maybe_exec 'after_install'
 
     unset LIVE_OUTPUT
-
-    dialog_msgbox "Installation Complete" \
-        "Alpine Linux has been successfully installed!\n\n\
-You can now reboot into your new system.\n\
-Remember to remove the installation media.\n\n\
-Log file: ${LOG_FILE}"
 
     return "${TUI_NEXT}"
 }

@@ -267,11 +267,11 @@ ensure_dependencies() {
             eerror "Missing tools: ${missing_tools[*]}"
             return 1
         }
+        einfo "Dependencies installed successfully"
     else
         einfo "[DRY-RUN] Would run: apk add ${missing_pkgs[*]}"
     fi
 
-    einfo "Dependencies installed successfully"
     return 0
 }
 

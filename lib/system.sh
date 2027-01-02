@@ -173,6 +173,12 @@ generate_crypttab() {
 
     einfo "Generating /etc/crypttab..."
 
+    # No container was made, and in a dual boot not even the partition has a name yet
+    if [[ "${DRY_RUN}" == "1" ]]; then
+        einfo "[DRY-RUN] Would generate crypttab"
+        return 0
+    fi
+
     local luks_uuid
     luks_uuid=$(get_uuid "${LUKS_PARTITION}")
 
@@ -575,6 +581,7 @@ _setup_device_manager() {
 # whatever had been planted there (alpine#7). Never a reason to stop the installation.
 _install_gum_to_target() {
     local archive="${DATA_DIR:-}/gum.tar.gz" target="${MOUNTPOINT}/usr/local/bin/gum" tmp
+    if [[ "${DRY_RUN:-0}" == "1" ]]; then einfo "[DRY-RUN] Would install gum to /usr/local/bin/gum"; return 0; fi
     [[ -f "${archive}" ]] || return 0
     if tmp=$(mktemp -d) && \
        tar xzf "${archive}" -C "${tmp}" --strip-components=1 "gum_${GUM_VERSION}_Linux_x86_64/gum" 2>/dev/null && \

@@ -17,6 +17,15 @@ readonly -a PRESET_HW_VARS=(
     ROOT_UUID
     ESP_UUID
     SWAP_UUID
+    # How the panel is mounted: taken along, the picture lay on its side on another computer
+    UMPC_DETECTED
+    UMPC_VENDOR
+    UMPC_MODEL
+    UMPC_PANEL_ORIENTATION
+    UMPC_VIDEO_CONNECTOR
+    UMPC_FBCON_ROTATE
+    UMPC_ALC287_QUIRK
+    UMPC_GPD_FAN
 )
 
 # Left out of a preset unless asked for: it goes to other machines and other people, and
