@@ -29,6 +29,10 @@ assert_eq "xfs" yes "$([[ "$(_missing xfs)" == *xfsprogs* ]] && echo yes || echo
 assert_eq "…with fsfreeze, or an installation seconds old is only in its journal" yes "$([[ "$(_missing xfs)" == *util-linux-misc* ]] && echo yes || echo no)"
 assert_eq "ext4: nothing to install" "" "$(_missing ext4)"
 assert_eq "--resume: btrfs, the filesystem is not known yet" "add util-linux-misc btrfs-progs" "$(_mode=resume _missing "" | sed 's/--no-interactive //')"
+# Without btrfs(8) the list of subvolumes cannot be read, and a disk with photos was "unreadable"
+assert_eq "the wizard, a btrfs on some disk: what it takes to look into it" "add btrfs-progs" "$(_mode=full ON_DISK=btrfs _missing "" | sed 's/--no-interactive //')"
+assert_eq "…the same with the filesystem chosen already: the neighbours are looked at all the same" "add btrfs-progs" "$(ON_DISK=btrfs _missing ext4 | sed 's/--no-interactive //')"
+assert_eq "…no btrfs anywhere: nothing" "" "$(_mode=full ON_DISK=xfs _missing "")"
 # The live medium has none of them: the wizard left such a partition out without a word, and
 # --install with a file stopped at "command not found"
 _add() { sed 's/--no-interactive //'; }
