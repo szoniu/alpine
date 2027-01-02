@@ -364,12 +364,6 @@ screen_progress() {
 
     unset LIVE_OUTPUT
 
-    dialog_msgbox "Installation Complete" \
-        "Alpine Linux has been successfully installed!\n\n\
-You can now reboot into your new system.\n\
-Remember to remove the installation media.\n\n\
-Log file: ${LOG_FILE}"
-
     return "${TUI_NEXT}"
 }
 
