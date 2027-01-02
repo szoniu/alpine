@@ -54,21 +54,27 @@ try() {
 
         local choice
 
+        # TRY_NO_CONTINUE=1: what comes next would do harm without this step, so it cannot be
+        # skipped. After a filesystem that did not shrink its entry in the table would be cut.
+        local -a skip=("continue" "Skip this step and continue")
+        local hint="  | (c)ontinue" letters="r/s/c/a"
+        if [[ "${TRY_NO_CONTINUE:-0}" == "1" ]]; then skip=() hint="" letters="r/s/a"; fi
+
         if command -v "${DIALOG_CMD:-dialog}" &>/dev/null; then
             # Full dialog UI available
             choice=$(dialog_menu "Command Failed: ${desc}" \
                 "retry"    "Retry the command" \
                 "shell"    "Drop to a shell (type 'exit' to return)" \
-                "continue" "Skip this step and continue" \
+                ${skip[@]+"${skip[@]}"} \
                 "log"      "View last 50 lines of log" \
                 "abort"    "Abort installation") || choice="abort"
         else
             # No dialog (e.g. inside chroot) — simple text menu
             echo "" >&2
             echo "=== FAILED: ${desc} ===" >&2
-            echo "  (r)etry  | (s)hell  | (c)ontinue  | (a)bort" >&2
+            echo "  (r)etry  | (s)hell${hint}  | (a)bort" >&2
             local _reply=""
-            read -r -p "Choice [r/s/c/a]: " _reply < /dev/tty || _reply="a"
+            read -r -p "Choice [${letters}]: " _reply < /dev/tty || _reply="a"
             case "${_reply}" in
                 r*) choice="retry" ;;
                 s*) choice="shell" ;;
@@ -90,6 +96,11 @@ try() {
                 continue
                 ;;
             continue)
+                if [[ "${TRY_NO_CONTINUE:-0}" == "1" ]]; then
+                    ewarn "This step cannot be skipped: ${desc}"
+                    [[ ${_stderr_redirected} -eq 1 ]] && exec 2>>"${LOG_FILE}"
+                    continue
+                fi
                 ewarn "Skipping: ${desc} (user chose to continue)"
                 # Rejestr, żeby pominięcie nie zniknęło razem z logiem.
                 # Faza i tak ustawi checkpoint, więc bez tego niekompletna
@@ -138,8 +149,11 @@ _tool_to_pkg() {
         mkfs.vfat)  echo "dosfstools" ;;
         mkfs.btrfs) echo "btrfs-progs" ;;
         mkfs.xfs)   echo "xfsprogs" ;;
+        resize2fs)  echo "e2fsprogs-extra" ;;
+        ntfsresize) echo "ntfs-3g-progs" ;;
         sfdisk)     echo "sfdisk" ;;
         partprobe)  echo "parted" ;;
+        partx)      echo "partx" ;;
         blkid)      echo "blkid" ;;
         lsblk)      echo "lsblk" ;;
         findmnt)    echo "findmnt" ;;
@@ -166,6 +180,7 @@ ensure_dependencies() {
         mkfs.vfat
         sfdisk
         partprobe
+        partx        # the only one that works while something on the disk is in use
         blkid
         lsblk
         findmnt
@@ -188,6 +203,15 @@ ensure_dependencies() {
     command -v dialog &>/dev/null && has_dialog=1
     command -v whiptail &>/dev/null && has_dialog=1
     command -v gum &>/dev/null && has_dialog=1
+
+    # To make somebody else's partition smaller; the live medium can do that with none. Without
+    # them the wizard left it out without a word, and --install stopped at "command not found".
+    local to_shrink=""
+    if [[ -n "${SHRINK_PARTITION:-}" ]]; then to_shrink="TYPE=\"${SHRINK_PARTITION_FSTYPE:-}\""
+    elif [[ "${MODE:-}" == "full" && -z "${PARTITION_SCHEME:-}" ]]; then to_shrink=$(blkid 2>/dev/null) || to_shrink=""; fi
+    if [[ "${to_shrink}" == *'TYPE="ext4"'* ]]; then required_tools+=(resize2fs); fi
+    if [[ "${to_shrink}" == *'TYPE="ntfs"'* ]]; then required_tools+=(ntfsresize); fi
+    if [[ "${to_shrink}" == *'TYPE="btrfs"'* ]]; then required_tools+=(mkfs.btrfs); fi
 
     local -a missing_tools=()
     local -a missing_pkgs=()

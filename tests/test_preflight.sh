@@ -17,10 +17,10 @@ assert_eq() {
 echo "=== Tools for the chosen filesystem, before the disk is erased ==="
 # _missing <filesystem> [busybox] — what is installed on a live system that has everything else
 _missing() {
-    ( command() { if [[ "$1" == -v && "$2" == @(mkfs.btrfs|mkfs.xfs|fsfreeze) ]]; then return 1; elif [[ "$1" == -v ]]; then return 0; fi; builtin command "$@"; }
+    ( command() { if [[ "$1" == -v && -n "${GONE:-}" && "$2" == "${GONE}" ]]; then return 1; elif [[ "$1" == -v && "$2" == @(mkfs.btrfs|mkfs.xfs|fsfreeze|resize2fs|ntfsresize) ]]; then return 1; elif [[ "$1" == -v ]]; then return 0; fi; builtin command "$@"; }
       apk() { echo "$*"; }; _tool() { echo "from util-linux 2.42"; }
       if [[ "${2:-}" == busybox ]]; then _tool() { echo "unrecognized option: version"; return 1; }; fi
-      blkid() { if [[ $# -eq 0 ]]; then echo "/dev/x2: UUID=\"1\" TYPE=\"${ON_DISK:-ext4}\""; else _tool; fi; }; lsblk() { _tool; }; mount() { _tool; }; umount() { _tool; }
+      blkid() { if [[ $# -eq 0 ]]; then echo "/dev/x2: UUID=\"1\" TYPE=\"${ON_DISK:-swap}\""; else _tool; fi; }; lsblk() { _tool; }; mount() { _tool; }; umount() { _tool; }
       LUKS_ENABLED=no MODE="${_mode:-install}" FILESYSTEM="$1" ensure_dependencies 2>/dev/null | grep '^add' || true )
 }
 shopt -s extglob
@@ -32,7 +32,21 @@ assert_eq "--resume: btrfs, the filesystem is not known yet" "add util-linux-mis
 # Without btrfs(8) the list of subvolumes cannot be read, and a disk with photos was "unreadable"
 assert_eq "the wizard, a btrfs on some disk: what it takes to look into it" "add btrfs-progs" "$(_mode=full ON_DISK=btrfs _missing "" | sed 's/--no-interactive //')"
 assert_eq "…the same with the filesystem chosen already: the neighbours are looked at all the same" "add btrfs-progs" "$(ON_DISK=btrfs _missing ext4 | sed 's/--no-interactive //')"
-assert_eq "…no btrfs anywhere: nothing" "" "$(_mode=full ON_DISK=ext4 _missing "")"
+assert_eq "…no btrfs anywhere: nothing" "" "$(_mode=full ON_DISK=xfs _missing "")"
+# The live medium has none of them: the wizard left such a partition out without a word, and
+# --install with a file stopped at "command not found"
+_add() { sed 's/--no-interactive //'; }
+assert_eq "the wizard, ext4 on some disk: what it takes to shrink it" "add e2fsprogs-extra" "$(_mode=full ON_DISK=ext4 _missing "" | _add)"
+assert_eq "…NTFS" "add ntfs-3g-progs" "$(_mode=full ON_DISK=ntfs _missing "" | _add)"
+assert_eq "…neither: nothing" "" "$(_mode=full _missing "" | _add)"
+assert_eq "…the wizard is over and nothing is to be shrunk: an NTFS stick stops nothing" "" "$(PARTITION_SCHEME=auto _mode=full ON_DISK=ntfs _missing "" | _add)"
+assert_eq "a file that says what to shrink" "add e2fsprogs-extra" "$(SHRINK_PARTITION=/dev/x2 SHRINK_PARTITION_FSTYPE=ext4 _missing ext4 | _add)"
+assert_eq "…NTFS" "add ntfs-3g-progs" "$(SHRINK_PARTITION=/dev/x2 SHRINK_PARTITION_FSTYPE=ntfs _missing ext4 | _add)"
+assert_eq "…btrfs" "add btrfs-progs" "$(SHRINK_PARTITION=/dev/x2 SHRINK_PARTITION_FSTYPE=btrfs _missing ext4 | _add)"
+assert_eq "…nothing to shrink: nothing" "" "$(ON_DISK=ext4 _missing ext4 | _add)"
+# With anything on the disk in use (an open LUKS container, a mounted EFI partition) the kernel refuses the new
+# table as a whole, and only partx adds the partition. The medium has none: "New partition did not appear".
+assert_eq "partx, always" "add partx" "$(GONE=partx _missing ext4 | _add)"
 assert_eq "busybox: the real tools, although it has them all" "add blkid lsblk mount umount" "$(_missing ext4 busybox)"
 _resume_tools() (
     command() { [[ "$1" != -v || "$2" != cryptsetup ]] || return 1; [[ "$1" == -v ]] || builtin command "$@"; }
