@@ -34,6 +34,7 @@ _repair() {
               "audit --system") printf '%b' "${AUDIT}" ;;
               "audit ")         printf '%b' "${AUDIT_ETC}" ;;
               "info -q")        [[ -z "${CUT:-}" || ! -s "${M}/lib/apk/db/installed" ]] || return 99; printf '%s\n' ${INSTALLED} ;;
+              "info -e") [[ " ${INSTALLED} ${PROVIDED:-} " == *" $3 "* ]] ;;
               "info --who-owns") local rc=0; for f in "${@:3}"; do if [[ "${f}" == */tool.d/* ]]; then rc=1; else echo "${f} is owned by $(basename "${f}" | tr . -)-pkg-1.2_p3-r4"; fi; done; return "${rc}" ;;
               "fix "*|"upgrade "*) echo "apk $* [world: $(paste -sd' ' - < "${M}/etc/apk/world")]" >> "${T}/calls"
                   # "fix" skips what the repository does not have any more
@@ -85,6 +86,11 @@ _fresh; _after bootstrap apk_update; INSTALLED=""; echo 'P:ba' > "${M}/lib/apk/d
 assert_eq "cut off in the middle: apk refuses every command, so an empty one is better" "apk add --update-cache [world: base kernel] 0" "$(CUT=1 _repair) $(stat -c %s "${M}/lib/apk/db/installed")"
 _fresh; printf '%s\n' 'base>1.2' '!nano' 'cmd:vi' kernel > "${M}/etc/apk/world"; _after bootstrap apk_update
 assert_eq "a version, a ban and a command are no missing packages" "" "$(_repair)"
+# As "udev", which eudev brings: apk takes it, and only the name of the package is different
+_fresh; printf '%s\n' base kernel udev > "${M}/etc/apk/world"; _after bootstrap apk_update
+assert_eq "a name that another package brings is no missing package" "" "$(INSTALLED="base kernel eudev" PROVIDED=udev _repair)"
+assert_eq "…and nobody says that the database was damaged" 0 "$(grep -c "was damaged" "${T}/out")"
+assert_eq "…without that package it is one" "apk add --update-cache [world: base kernel udev]" "$(_repair)"
 _fresh; _after apk_update kernel; INSTALLED=""
 assert_eq "after the kernel phase the image is made again, too" "apk add --update-cache [world: base kernel]|depmod 6.1-lts|image" "$(_repair)"
 
