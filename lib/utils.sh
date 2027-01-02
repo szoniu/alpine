@@ -149,6 +149,8 @@ _tool_to_pkg() {
         mkfs.vfat)  echo "dosfstools" ;;
         mkfs.btrfs) echo "btrfs-progs" ;;
         mkfs.xfs)   echo "xfsprogs" ;;
+        resize2fs)  echo "e2fsprogs-extra" ;;
+        ntfsresize) echo "ntfs-3g-progs" ;;
         sfdisk)     echo "sfdisk" ;;
         partprobe)  echo "parted" ;;
         blkid)      echo "blkid" ;;
@@ -196,6 +198,15 @@ ensure_dependencies() {
     command -v dialog &>/dev/null && has_dialog=1
     command -v whiptail &>/dev/null && has_dialog=1
     command -v gum &>/dev/null && has_dialog=1
+
+    # To make somebody else's partition smaller; the live medium can do that with none. Without
+    # them the wizard left it out without a word, and --install stopped at "command not found".
+    local to_shrink=""
+    if [[ -n "${SHRINK_PARTITION:-}" ]]; then to_shrink="TYPE=\"${SHRINK_PARTITION_FSTYPE:-}\""
+    elif [[ "${MODE:-}" == "full" ]]; then to_shrink=$(blkid 2>/dev/null) || to_shrink=""; fi
+    if [[ "${to_shrink}" == *'TYPE="ext4"'* ]]; then required_tools+=(resize2fs); fi
+    if [[ "${to_shrink}" == *'TYPE="ntfs"'* ]]; then required_tools+=(ntfsresize); fi
+    if [[ "${to_shrink}" == *'TYPE="btrfs"'* ]]; then required_tools+=(mkfs.btrfs); fi
 
     local -a missing_tools=()
     local -a missing_pkgs=()
