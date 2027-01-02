@@ -56,11 +56,13 @@ for name in ext4 btrfs xfs sway luks luks-btrfs dual dual-luks dual-existing dua
 done
 assert_eq "no program that changes anything was called" "" "$(grep -v -- "--version$" "${T}/calls" 2>/dev/null | sort -u)"
 assert_eq "an encrypted one says what would be written" 1 "$(grep -c 'Would generate crypttab' "${T}/luks/said")"
-assert_eq "nobody says that a system was installed" 0 "$(cat "${T}"/*/said | grep -ci 'successfully installed\|Installed gum')"
+assert_eq "nobody says that a system was installed" 0 "$(cat "${T}"/*/said | grep -ci 'successfully installed\|installed successfully\|Installed gum')"
 assert_eq "…the last message is that it was a dry run" 1 "$(grep -c 'Dry Run Finished' "${T}/ext4/said")"
 
 assert_eq "without --non-interactive, and there is no terminal: the same" "0 1 same 0" "$(UNATTENDED="" _dry no-flag)"
 assert_eq "…and it says so" 1 "$(grep -c 'going on as with --non-interactive' "${T}/no-flag/said")"
+mkdir "${T}/resume"; TMPDIR="${T}/resume" LOG_FILE="${T}/resume.log" setsid -w timeout 30 bash "${SCRIPT_DIR}/install.sh" --dry-run --resume < /dev/null > "${T}/resume.said" 2>&1 || true
+assert_eq "--resume as well, before it looks at the disks" 1 "$(grep -c 'going on as with --non-interactive' "${T}/resume.said")"
 
 # A message counts as read there and a menu as "back": it went round between two screens for ever
 rc=0; mkdir "${T}/wizard"

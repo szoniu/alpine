@@ -240,7 +240,11 @@ fi
 # --- Main functions ---
 
 run_configuration_wizard() {
-    has_terminal || die "The wizard needs a terminal. Over ssh: ssh -t. To install from a file: ./install.sh --install --config FILE"
+    if ! has_terminal; then
+        # --install would begin anew what --resume wants to finish
+        if [[ "${MODE}" == "resume" ]]; then die "The wizard needs a terminal. Over ssh: ssh -t. Nothing was changed, run --resume again there."; fi
+        die "The wizard needs a terminal. Over ssh: ssh -t. To install from a file: ./install.sh --install --config FILE"
+    fi
     init_dialog
     if [[ "${MODE}" == "resume" ]]; then resume_remember; fi
 
@@ -389,6 +393,11 @@ main() {
     einfo "========================================="
     einfo "Mode: ${MODE}"
     [[ "${DRY_RUN}" == "1" ]] && ewarn "DRY-RUN mode enabled"
+    # Nobody can be asked then, and the headers of the phases have no screen to go to
+    if [[ "${NON_INTERACTIVE}" != "1" && ( "${MODE}" == "install" || "${MODE}" == "resume" ) ]] && ! has_terminal; then
+        ewarn "There is no terminal, so nobody can be asked: going on as with --non-interactive"
+        NON_INTERACTIVE=1
+    fi
 
     load_filesystem_modules
 
