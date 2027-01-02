@@ -35,6 +35,7 @@ _add() { sed 's/--no-interactive //'; }
 assert_eq "the wizard, ext4 on some disk: what it takes to shrink it" "add e2fsprogs-extra" "$(_mode=full ON_DISK=ext4 _missing "" | _add)"
 assert_eq "…NTFS" "add ntfs-3g-progs" "$(_mode=full ON_DISK=ntfs _missing "" | _add)"
 assert_eq "…neither: nothing" "" "$(_mode=full _missing "" | _add)"
+assert_eq "…the wizard is over and nothing is to be shrunk: an NTFS stick stops nothing" "" "$(PARTITION_SCHEME=auto _mode=full ON_DISK=ntfs _missing "" | _add)"
 assert_eq "a file that says what to shrink" "add e2fsprogs-extra" "$(SHRINK_PARTITION=/dev/x2 SHRINK_PARTITION_FSTYPE=ext4 _missing ext4 | _add)"
 assert_eq "…NTFS" "add ntfs-3g-progs" "$(SHRINK_PARTITION=/dev/x2 SHRINK_PARTITION_FSTYPE=ntfs _missing ext4 | _add)"
 assert_eq "…btrfs" "add btrfs-progs" "$(SHRINK_PARTITION=/dev/x2 SHRINK_PARTITION_FSTYPE=btrfs _missing ext4 | _add)"
