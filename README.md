@@ -188,6 +188,12 @@ apk add niri niri-portalsconf
 
 Installer automatycznie konfiguruje niri z greetd (login manager), waybar, fuzzel (launcher), mako (powiadomienia), foot (terminal).
 
+## Hibernacja (uśpienie na dysk)
+
+Działa tylko z partycją wymiany i bez LUKS. Instalator podaje wtedy startowi, gdzie szukać zapisanej sesji (`resume=UUID=...`), i instaluje `util-linux-misc`, którego `swapon` usuwa starą sesję, gdyby jakiś start ją pominął. Rozmiar partycji wybierz nie mniejszy niż pamięć komputera. Po aktualizacji jądra najpierw uruchom komputer ponownie: nowe jądro nie wczyta sesji zapisanej przez stare. Partycji wymiany nie dziel z innym systemem: start Alpine usuwa z niej każdą zapisaną sesję, także cudzą.
+
+W każdym innym układzie (zram, brak wymiany, LUKS) w linii jądra stoi `noresume` i pulpit hibernacji nie proponuje. Przy LUKS klucz do dysku trafiłby na niezaszyfrowaną partycję. Uśpienie do pamięci działa zawsze.
+
 ## Dual-boot z Windows/Linux
 
 - Auto-wykrywanie ESP z Windows Boot Manager i innych Linuksow

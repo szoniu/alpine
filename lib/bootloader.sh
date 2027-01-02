@@ -54,6 +54,20 @@ _ensure_efi_entry() {
         chroot_exec "efibootmgr -q -c -d '$(whole_disk_of "${ESP_PARTITION}")' -p ${number} -L alpine -l '${loader}'"
 }
 
+# _hibernation_param — Where the start looks for a saved session: resume=, or noresume
+#
+# The initramfs of Alpine looks only where resume= points, and knows only UUID and LABEL.
+# Without it elogind still offers hibernation, and then fails. noresume tells it that
+# nothing would come back, so the desktop does not offer it, nor choose it by itself on an
+# empty battery. Not next to an encrypted system: the key to it would lie in the open.
+_hibernation_param() {
+    local uuid=""
+    if [[ "${SWAP_TYPE:-}" == "partition" && -n "${SWAP_PARTITION:-}" && "${LUKS_ENABLED:-no}" != "yes" ]]; then
+        uuid=$(get_uuid "${SWAP_PARTITION}") || uuid=""
+    fi
+    if [[ -n "${uuid}" ]]; then echo "resume=UUID=${uuid}"; else echo "noresume"; fi
+}
+
 _install_grub() {
     einfo "Installing GRUB bootloader..."
 
@@ -96,6 +110,18 @@ GRUBEOF"
     # the params — incl. UMPC video= with ':' — are written verbatim).
     chroot_exec "sed -i 's|__DEFAULT_PARAMS__|${default_params}|' /etc/default/grub"
 
+    local resume
+    resume=$(_hibernation_param)
+    if [[ "${resume}" != "noresume" ]]; then
+        # swapon of busybox leaves a session on the disk that a start has passed over (menu
+        # entry changed by hand). The next start would wake it up on a disk that has changed
+        # since, and damage the files. The one of util-linux drops it, and says so.
+        apk_install "Installing swapon that drops an old session" util-linux-misc
+    fi
+    if [[ "${LUKS_ENABLED:-no}" != "yes" ]]; then
+        chroot_exec "echo 'GRUB_CMDLINE_LINUX=\"${resume}\"' >> /etc/default/grub"
+    fi
+
     if [[ "${LUKS_ENABLED:-no}" == "yes" ]]; then
         # cryptroot= is what makes the initramfs ask for the passphrase; it does not
         # read /etc/crypttab
@@ -105,7 +131,7 @@ GRUBEOF"
         chroot_exec "cat >> /etc/default/grub << 'GRUBEOF'
 
 # LUKS encryption support
-GRUB_CMDLINE_LINUX=\"cryptroot=UUID=${luks_uuid} cryptdm=cryptroot root=/dev/mapper/cryptroot\"
+GRUB_CMDLINE_LINUX=\"cryptroot=UUID=${luks_uuid} cryptdm=cryptroot root=/dev/mapper/cryptroot ${resume}\"
 GRUB_ENABLE_CRYPTODISK=y
 GRUBEOF"
     fi

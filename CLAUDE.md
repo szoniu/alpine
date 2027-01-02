@@ -92,6 +92,8 @@ hooks/                  — *.sh.example
 
 #### lib/bootloader.sh
 - Linia jadra: `modules=...,<fs> rootfstype=<fs>`, a przy LUKS `cryptroot=UUID=... cryptdm=cryptroot`. Initramfs Alpine nie czyta `/etc/crypttab`; bez tego system nie wstaje
+- **Hibernacja:** initramfs Alpine szuka zapisanej sesji tylko tam, gdzie wskazuje `resume=` (zna `UUID` i `LABEL`, nie `PARTUUID`). Bez niego elogind odpowiada `CanHibernate: yes`, po czym pada z „Invalid argument”, a uśpienie z pominięciem elogind gubi sesję (zmierzone 31.12.2026, Alpine 3.25, elogind 255). `noresume` elogind czyta i wtedy hibernacji nie proponuje. `_hibernation_param` daje `resume=UUID=` partycji wymiany bez LUKS, a w każdym innym układzie `noresume`
+- **`swapon` z busyboksa zostawia na dysku sesję, którą start pominął**, i po cichu nie włącza wymiany. Następny start z `resume=` obudziłby ją na zmienionym dysku. Dlatego razem z `resume=` idzie `util-linux-misc`: jego `swapon` ją usuwa
 - GRUB only: `grub grub-efi efibootmgr` + `grub-install --target=x86_64-efi` + `grub-mkconfig -o /boot/grub/grub.cfg`
 - ESP zawsze montowany w `/boot/efi`
 - Wsparcie LUKS i dual-boot (os-prober)
