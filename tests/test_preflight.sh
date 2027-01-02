@@ -31,6 +31,7 @@ assert_eq "ext4: nothing to install" "" "$(_missing ext4)"
 assert_eq "--resume: btrfs, the filesystem is not known yet" "add util-linux-misc btrfs-progs" "$(_mode=resume _missing "" | sed 's/--no-interactive //')"
 # Without btrfs(8) the list of subvolumes cannot be read, and a disk with photos was "unreadable"
 assert_eq "the wizard, a btrfs on some disk: what it takes to look into it" "add btrfs-progs" "$(_mode=full ON_DISK=btrfs _missing "" | sed 's/--no-interactive //')"
+assert_eq "…the same with the filesystem chosen already: the neighbours are looked at all the same" "add btrfs-progs" "$(ON_DISK=btrfs _missing ext4 | sed 's/--no-interactive //')"
 assert_eq "…no btrfs anywhere: nothing" "" "$(_mode=full ON_DISK=ext4 _missing "")"
 assert_eq "busybox: the real tools, although it has them all" "add blkid lsblk mount umount" "$(_missing ext4 busybox)"
 _resume_tools() (

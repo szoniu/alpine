@@ -178,10 +178,10 @@ ensure_dependencies() {
     # look there (checkpoint_settle). busybox has none.
     if [[ "${FILESYSTEM:-}" == "xfs" || ( "${MODE:-}" == "resume" && -z "${FILESYSTEM:-}" ) ]]; then required_tools+=(fsfreeze); fi
     # --resume does not know the filesystem yet, and needs btrfs(8) to mount subvolumes
-    # Nor does the wizard, which looks for other systems in all subvolumes: without btrfs(8) a
-    # disk with photos was "unreadable"
+    # Other systems are looked for in all subvolumes: without btrfs(8) a disk with photos was
+    # "unreadable"
     if [[ "${MODE:-}" == "resume" && -z "${FILESYSTEM:-}" ]] || \
-       [[ -z "${FILESYSTEM:-}" && "$(blkid 2>/dev/null)" == *'TYPE="btrfs"'* ]]; then required_tools+=("mkfs.btrfs"); fi
+       [[ "$(blkid 2>/dev/null)" == *'TYPE="btrfs"'* ]]; then required_tools+=("mkfs.btrfs"); fi
 
     # dialog or whiptail (need at least one)
     local has_dialog=0
