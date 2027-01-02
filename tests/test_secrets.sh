@@ -38,6 +38,14 @@ assert_eq "…a gdy się nie wczytał, nic się nie zmienia" '$6$moj$1 $6$moj$2'
     ROOT_PASSWORD_HASH='$6$moj$1' USER_PASSWORD_HASH='$6$moj$2'
     preset_import "${TEST_TMPDIR}/zly.conf" >/dev/null 2>&1 || true; echo "${ROOT_PASSWORD_HASH:-brak} ${USER_PASSWORD_HASH:-brak}")"
 
+echo "=== Preset trafia na inne komputery: ekran opisuje tamten, nie ten (chimeraos#7) ==="
+( UMPC_DETECTED=1 UMPC_VENDOR=GPD UMPC_MODEL="Pocket 4" UMPC_PANEL_ORIENTATION=right_side_up UMPC_VIDEO_CONNECTOR=eDP-1 UMPC_FBCON_ROTATE=1 UMPC_ALC287_QUIRK=1 UMPC_GPD_FAN=1
+  preset_export "${TEST_TMPDIR}/gpd.conf" >/dev/null 2>&1 )
+assert_eq "zapisany na GPD nie niesie jego ekranu" "" "$(grep '^UMPC_' "${TEST_TMPDIR}/gpd.conf" || true)"
+printf "%s\n" "UMPC_DETECTED='1'" "UMPC_PANEL_ORIENTATION='right_side_up'" > "${TEST_TMPDIR}/stary-gpd.conf"
+assert_eq "zapisany starszą wersją: liczy się to, co wykryto tutaj" "0 -" "$(
+    UMPC_DETECTED=0 UMPC_PANEL_ORIENTATION=""; preset_import "${TEST_TMPDIR}/stary-gpd.conf" >/dev/null 2>&1; echo "${UMPC_DETECTED} ${UMPC_PANEL_ORIENTATION:--}")"
+
 echo "=== Preset z hashami: tylko dla właściciela ==="
 _mode() { command ls -l "$1" | cut -c2-10; }
 (

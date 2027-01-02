@@ -84,6 +84,7 @@ _go() {
             for c in ${HAS:-}; do touch "${d}${CHECKPOINT_DIR_SUFFIX}/${c}"; done; [[ -z "${OS:-}" ]] || { mkdir -p "${d}/${OS%/*}"; ln -s /gone "${d}/${OS}"; }; "${@:3}" "${d}"; }
         dialog_inputbox() { echo "${TYPED:-}"; }
         journal_knows_more() { [[ -n "${DIRTY:-}" ]]; }; fstype_on() { echo "${2:-}"; }
+        detect_umpc() { UMPC_DETECTED="${COMPUTER:-0}"; }
         preflight_checks() { :; }
         bootstrap_install() { _t bootstrap; }; chroot_setup() { :; }; copy_installer_to_chroot() { :; }
         for v in apk_update kernel_install generate_fstab generate_crypttab system_set_locale system_set_timezone \
@@ -91,6 +92,7 @@ _go() {
                  install_networking desktop_install install_extra_packages install_hyprland_ecosystem \
                  install_niri_standalone install_gaming install_fingerprint_tools install_thunderbolt_tools \
                  install_sensor_tools install_wwan_tools umpc_apply_quirks; do eval "${v}() { :; }"; done
+        bootloader_install() { echo "${UMPC_DETECTED:-}" > "${T}/umpc"; }
         system_finalize() { _t end; }; log_relocate_to_target() { :; }; ROOT_PASSWORD_HASH=x
         sleep() { :; }; stty() { :; }; dd() { :; }
         dialog_infobox() { :; }; dialog_msgbox() { :; }
@@ -117,6 +119,16 @@ assert_eq "no such partition: stop" "STOP" "$(_go resume disks /dev/none2 root y
 assert_eq "unattended: the same" "mount STOP" "$(_go resume disks "${R}" nothing yes NON_INTERACTIVE=1)"
 assert_eq "answer No: stop, a new installation goes through the wizard" "mount STOP" "$(_go resume disks "${R}" root no)"
 assert_contains "…with a reason" "Nothing was changed" "$(cat "${T}/err")"
+
+echo "=== A panel mounted sideways (chimeraos#7) ==="
+# The kernel is told to turn the picture when this computer needs it, whatever the file says: it
+# may be the preset of a GPD, used on a PC, or the other way round
+_turned() { rm -f "${T}/umpc"; _go "$@" >/dev/null; cat "${T}/umpc"; }
+assert_eq "--install, the file comes from a PC and this is a GPD" 1 "$(COMPUTER=1 _turned install "" "" root yes UMPC_DETECTED=0)"
+assert_eq "--install, the file comes from a GPD and this is a PC" 0 "$(COMPUTER=0 _turned install "" "" root yes UMPC_DETECTED=1)"
+assert_eq "--install, the file does not say" 1 "$(COMPUTER=1 _turned install "" "" root yes UMPC_DETECTED=)"
+assert_eq "--resume without a saved config" 1 "$(COMPUTER=1 _turned resume disks "${R}" root yes UMPC_DETECTED=)"
+assert_eq "--resume, the disk was moved to another computer" 0 "$(COMPUTER=0 _turned resume disks "${R}" root yes UMPC_DETECTED=1)"
 
 echo "=== --resume and LUKS ==="
 _luks=(LUKS_ENABLED=yes LUKS_PARTITION="${R}")
